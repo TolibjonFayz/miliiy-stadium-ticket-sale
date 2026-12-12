@@ -1,0 +1,99 @@
+# Milliy Stadium — 3D ticketing
+
+A 3D seat-picking and ticket site for Milliy Stadium (Tashkent, 34,000 seats).
+
+Blender-baked model, bloom, ambient occlusion (N8AO), depth of field, a crowd in the view from your seat, and a night city with traffic. Resolution adapts automatically so it stays smooth on laptops.
+
+## Run it
+
+```powershell
+npm install
+npm run dev
+```
+Then open http://localhost:5180.
+
+Build for hosting: `npm run build`. Upload the `dist/` folder to any static host.
+
+## How it works
+
+- `src/core/geometry.js`: the stadium's plan, modelled from the real GMP Architekten design. It has a rounded-rectangle bowl, two tiers, a VIP band, 52 tensile-membrane crown arches and a pleated roof.
+- `src/core/shell.js`: builds the architecture from that plan in code (the same code runs in the browser and in Node).
+- `src/core/layout.js`: lays out 56 sectors (1A–4H lower tier, 5A–8F upper tier) and 34,640 individual seats, using Milliy's seat colours (green lower bowl with white stripes, navy upper bowl).
+- `src/app/stadium.js`: materials, pitch, goals, LED ribbons, floodlights, screens, instanced seats, and the "Flame of the East" facade lighting.
+- `src/app/city.js`: night-time Tashkent around the stadium, with lit windows, streetlights, moving traffic and the park.
+- `src/app/app.js`: the camera flights (aerial view → sector → your seat), picking, cart, checkout and QR tickets.
+
+## Blender pipeline
+
+```powershell
+npm run bake
+```
+1. `tools/export-shell.mjs` exports the stadium geometry (`build/shell.obj`), a pitch surface for bounce light, and the light rig (`build/lights.json`: 66 floodlight spots on the roof ring, 240 plaza lamps).
+2. `blender/bake_ao.py` runs Blender 5.3 headless with Cycles and bakes two layers into vertex colours:
+   - **Color**: ambient occlusion (soft contact shadows)
+   - **Light**: full lighting from the floodlights, plaza lamps and moon, including light bounced off the green pitch and real shadows
+3. It exports `public/models/stadium_shell.glb` (Draco-compressed) plus `stadium_shell.json` (the light scale). On a laptop CPU at 128 samples this takes a few minutes.
+4. The site uses the baked light in place of real-time light on the architecture. If the GLB is missing, it falls back to the procedural model.
+
+Run the bake again after any change to `geometry.js` or `shell.js`.
+
+## Realism layers
+
+- Photo-scanned PBR materials: concrete stands, plaza pavers, membrane weave
+- A real HDRI night sky with Tashkent light pollution near the horizon, plus night-city reflections
+- Volumetric floodlight beams, glare halos on every floodlight head, and haze inside the bowl that thickens as you move from the aerial view to your seat
+
+## Turf
+
+- **Mowing stripes** are computed in the shader from blades that lean in alternating directions. A stripe looks lighter when its blades lean away from you, so the stripes shift as the camera moves, like on TV.
+- Two scales of colour variation plus drier patches and wear in the goalmouths.
+- **3D grass**: 12 layered shells (4.5 cm tall, with dark roots, bright tips and a gentle sway). They switch on in the sector and seat views and fade out beyond about 40 m, so they cost almost nothing from far away.
+
+## Stadium details
+
+`src/app/details.js` adds the parts that make it read as a real, used building:
+- aisle half-steps with yellow safety edges, centre handrails, and painted row numbers
+- an entrance portal with a lit sector sign at the top of every sector
+- a glass balustrade on the upper-tier front
+- the players' tunnel, and both dugouts with team benches
+- the fourth official's desk, corner flags, TV cameras and the main camera gantry
+- waving Uzbekistan flags along the main plaza
+
+## Live match
+
+- **Match director** (`src/app/match.js`): the home side plays a **4-3-3** against a **4-2-3-1**.
+- **Each attack lasts about a minute:**
+  1. The opponent kicks off and the home side wins the ball (the very first attack starts from the keeper).
+  2. About 40 s of patient possession is generated from a passing network: centre-backs, holding midfielder, full-backs, central midfielders and wingers, with carries and switches of play. It's different every time.
+  3. One of four scripted final moves: right-wing cut-back, wall pass and through ball, right-side combination, or left-wing one-two with a curler.
+- **Off the ball:** players keep a moving team shape, the two nearest defenders press, and the keeper dives.
+- **After a goal:** the scorer runs to the corner with his arms out, nearby teammates join him, and the opponents stand dejected. The whole crowd jumps and roars. There's no on-screen text: the stadium screens just update the score and the minute.
+- **Figures** (`src/app/figures.js`): articulated, instanced players and their procedural poses.
+
+## Sound
+
+`src/app/audio.js` plays real crowd recordings only, with no synthesis:
+- a stadium ambience layer and a chatter layer, crossfaded so the loop point is never heard
+- rhythmic cheering that rises while the home side is on the final attack
+- a loud goal roar, with the background dipping underneath it
+
+The speaker button turns sound on or off, and the choice is remembered.
+
+## Credits
+
+Crowd recordings: "Free Crowd Cheering Sounds" by [Gregor Quendel](https://www.gregorquendel.com), [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/), from [OpenGameArt](https://opengameart.org/content/free-crowd-cheering-sounds). They were loudness-normalised and re-encoded.
+
+
+Textures and HDRIs from [Poly Haven](https://polyhaven.com) (CC0): `brushed_concrete_03`, `concrete_pavers_02`, `fabric_pattern_05`, `modern_buildings_night`, `kloppenheim_02_puresky`.
+
+## Going live (real payments)
+
+Right now the site runs in **demo mode**: sold seats and orders are stored in the browser, and no money moves. To go live:
+
+1. Build a backend with the three endpoints described at the top of `src/app/api.js`: sold seats, create order, and order status.
+2. Connect a merchant account with **Payme / Click / Uzum / Uzcard-Humo**. The `createOrder` call should return the provider's checkout URL.
+3. Set `window.MILLIY_API = 'https://your-api'` before the app script loads. The demo banner then disappears.
+4. Replace the demo fixtures in `src/app/data.js` with the real match calendar and prices.
+
+Selling real tickets for Milliy Stadium needs an agreement with the stadium operator or the federation.
+"# miliiy-stadium-ticket-sale" 
