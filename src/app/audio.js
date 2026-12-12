@@ -68,6 +68,12 @@ export function createCrowdAudio() {
       rhythmGain.gain.cancelScheduledValues(now());
       rhythmGain.gain.setTargetAtTime(on ? 0.7 : 0.0001, now(), on ? 1.5 : 2.5);
     },
+    /** Mexican wave passing: the rhythmic cheering rises for a while (real recording) */
+    swell(amount = 0.6, dur = 6) {
+      if (!ctx || !rhythmGain || rhythmOn) return;
+      const g = rhythmGain.gain, t = now();
+      g.cancelScheduledValues(t); g.setTargetAtTime(amount, t, 0.8); g.setTargetAtTime(0.0001, t + dur, 1.5);
+    },
     goal() {
       if (!ctx) return;
       const b = Math.random() < 0.5 ? buf.goal_roar : buf.goal_roar2 || buf.goal_roar;

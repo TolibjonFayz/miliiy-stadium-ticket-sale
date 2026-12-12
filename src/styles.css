@@ -29,7 +29,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .top-r { display: flex; align-items: center; gap: 10px; }
 .match-btn { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(14px); font-size: 13px; }
 .match-btn .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 10px var(--mint); }
-.match-btn .m-title { font-weight: 700; }
+.match-btn .m-title { font-weight: 700; white-space: nowrap; }
+.match-btn .m-when { white-space: nowrap; }
+@media (max-width: 1180px) { .match-btn .m-when { display: none; } .brand span:last-child, .brand .sep { display: none; } }
 .match-btn .m-when { color: var(--mut); }
 .match-btn svg { width: 16px; color: var(--mut); }
 .langs { display: flex; background: var(--glass); border: 1px solid var(--line); border-radius: 999px; padding: 3px; backdrop-filter: blur(14px); }

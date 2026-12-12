@@ -226,7 +226,7 @@ export async function startApp() {
     S.stats = layout.sections.map((s) => { let n = 0; for (let i = s.seatStart; i < s.seatStart + s.seatCount; i++) n += S.free[i]; return n; });
     redrawScreen();
     game.setKits(KITS[m.id]);
-    crowd?.dispose(); crowd = null;
+    crowd?.dispose(); crowd = Q.crowd > 0 ? buildCrowd() : null;
     repaint(); renderText();
   }
   const secFree = (s) => S.stats[s.index];
@@ -252,13 +252,11 @@ export async function startApp() {
   let crowd = null;
   function buildCrowd() {
     const { seats } = layout;
-    const me = S.seat >= 0 ? [seats.pos[S.seat * 3], seats.pos[S.seat * 3 + 1], seats.pos[S.seat * 3 + 2]] : [1e9, 0, 0];
+    // built once per match (no hitch when you pick a seat); neighbours of your seat are hidden via hideAround()
     const idx = [];
     for (let i = 0; i < seats.n; i++) {
       if (S.free[i] || S.cart.has(i)) continue;
       if (Q.crowd < 1 && ((i * 2654435761) >>> 0) / 4294967296 > Q.crowd) continue; // fewer fans on phones
-      const dx = seats.pos[i * 3] - me[0], dz = seats.pos[i * 3 + 2] - me[2];
-      if (dx * dx + dz * dz < 2.4 * 2.4) continue; // keep the immediate neighbours clear so the view stays open
       idx.push(i);
     }
     const body = new THREE.CapsuleGeometry(0.155, 0.3, 3, 8); body.scale(1.15, 1, 0.8); body.translate(0, 0.72, 0.06);
@@ -270,13 +268,17 @@ export async function startApp() {
     const palette = ['#f2f2f2', '#1d4ed8', '#16a34a', '#111827', '#e5e7eb', '#2563eb', '#b91c1c', '#374151', '#0e7490', '#f8fafc'];
     const hair = ['#1b1410', '#2a1d14', '#120d0a', '#3b2a1e', '#0d0d0d', '#5a4632'];
     const rnd = (k) => { const x = Math.sin(k * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
-    idx.forEach((i, k) => {
+    const fanMatrix = (i, hidden) => {
       const h = rnd(i), h2 = rnd(i + 0.5);
       const standing = h > 0.93 ? 0.32 : 0;
       v.set(seats.pos[i * 3] + (h2 - 0.5) * 0.05, seats.pos[i * 3 + 1] + standing, seats.pos[i * 3 + 2]);
       q.setFromAxisAngle(up, seats.yaw[i] + (h - 0.5) * 0.5);
-      const s = 0.9 + h2 * 0.18; sc.set(s, s, s);
-      m4.compose(v, q, sc); mesh.setMatrixAt(k, m4); headMesh.setMatrixAt(k, m4);
+      const s = hidden ? 0 : 0.9 + h2 * 0.18; sc.set(s, s, s);
+      return m4.compose(v, q, sc);
+    };
+    idx.forEach((i, k) => {
+      const h = rnd(i), h2 = rnd(i + 0.5);
+      fanMatrix(i, false); mesh.setMatrixAt(k, m4); headMesh.setMatrixAt(k, m4);
       c.set(palette[Math.floor(h * palette.length)]); mesh.setColorAt(k, c);
       c.set(h2 > 0.82 ? '#c99a74' : hair[Math.floor(h2 * hair.length)]); headMesh.setColorAt(k, c);
     });
@@ -318,7 +320,22 @@ export async function startApp() {
     const g = body;
     mesh.visible = false;
     scene.add(mesh);
-    return { mesh, dispose() { scene.remove(mesh); g.dispose(); head.dispose(); mat.dispose(); fg.dispose(); fm.dispose(); } };
+    const flagOf = new Map(flagIdx.map((i, k) => [i, k]));
+    let hiddenNow = [];
+    const flagMatrix = (i, hidden) => { v.set(seats.pos[i * 3], seats.pos[i * 3 + 1] + 1.6, seats.pos[i * 3 + 2]); q.setFromAxisAngle(up, seats.yaw[i] + Math.PI / 2); return m4.compose(v, q, sc.setScalar(hidden ? 0 : 1)); };
+    function setHidden(k, hidden) {
+      const i = idx[k]; fanMatrix(i, hidden); mesh.setMatrixAt(k, m4); headMesh.setMatrixAt(k, m4);
+      if (flagOf.has(i)) flags.setMatrixAt(flagOf.get(i), flagMatrix(i, hidden));
+    }
+    /** keep the people right around your seat out of the way so the view stays open */
+    function hideAround(seatIndex) {
+      for (const k of hiddenNow) setHidden(k, false);
+      hiddenNow = [];
+      const px = seats.pos[seatIndex * 3], pz = seats.pos[seatIndex * 3 + 2];
+      for (let k = 0; k < idx.length; k++) { const i = idx[k], dx = seats.pos[i * 3] - px, dz = seats.pos[i * 3 + 2] - pz; if (dx * dx + dz * dz < 2.4 * 2.4) { setHidden(k, true); hiddenNow.push(k); } }
+      mesh.instanceMatrix.needsUpdate = true; headMesh.instanceMatrix.needsUpdate = true; flags.instanceMatrix.needsUpdate = true;
+    }
+    return { mesh, hideAround, dispose() { scene.remove(mesh); g.dispose(); head.dispose(); mat.dispose(); fg.dispose(); fm.dispose(); } };
   }
 
   // ---------------------------------------------------------------- Modes
@@ -357,7 +374,7 @@ export async function startApp() {
   const look = { yaw: 0, pitch: 0, baseYaw: 0, basePitch: 0, dragging: false };
   function goSeat(i) {
     S.seat = i;
-    if (Q.crowd > 0) { crowd?.dispose(); crowd = buildCrowd(); }
+    if (Q.crowd > 0) { if (!crowd) crowd = buildCrowd(); crowd.hideAround(i); }
     setMode('seat');
     const { seats } = layout;
     const yaw = seats.yaw[i];
@@ -598,16 +615,25 @@ export async function startApp() {
   window.addEventListener('resize', onResize);
 
   await loadMatch(MATCHES[0]);
+  // warm up every shader now, so nothing stalls (or blinks) the first time you open a seat or sector
+  {
+    const warm = [crowd?.mesh, stadium.group.getObjectByName('grass-shells'), stadium.group.getObjectByName('beams')].filter(Boolean);
+    const was = warm.map((o) => o.visible); warm.forEach((o) => (o.visible = true));
+    try { await renderer.compileAsync(scene, camera); } catch (e) { console.warn('[milliy] precompile', e); }
+    if (composer) { if (dofPass) dofPass.enabled = true; composer.render(0.016); if (dofPass) dofPass.enabled = false; }
+    warm.forEach((o, k) => (o.visible = was[k]));
+  }
   setMode('intro');
   setOrbitLimits('intro');
   setLoad(1);
   setTimeout(() => $('#loader').classList.add('done'), 250);
 
   const clock = new THREE.Timer();
-  let frames = 0, fpsT = 0, slowCount = 0, fpsCap = 30;
+  let frames = 0, fpsT = 0, slowCount = 0, fpsCap = 30, dprTrend = 0, lastDprChange = 0;
   window.__milliy = { S, scene, sky, game, audio, crowdU, wave, camera, controls, stadium, renderer, goSection, goSeat, goMap, layout, get fps() { return frames; } };
   renderer.setAnimationLoop(() => {
     clock.update(); const dt = Math.min(clock.getDelta(), 0.05), time = clock.getElapsed();
+    try {
     stepFlight(dt);
     viewShift += (viewShiftTarget - viewShift) * Math.min(1, dt * 2.5);
     if (Math.abs(viewShift - viewShiftTarget) < 1e-4) viewShift = viewShiftTarget;
@@ -650,6 +676,7 @@ export async function startApp() {
     { const dist = S.mode === 'seat' ? 1 : camera.position.distanceTo(controls.target);
       const nearWanted = THREE.MathUtils.clamp(dist * 0.03, 0.25, 12);
       if (Math.abs(nearWanted - camera.near) / camera.near > 0.08) { camera.near = nearWanted; camera.updateProjectionMatrix(); } }
+    } catch (err) { if (!window.__milliyErr) { window.__milliyErr = err; console.error('[milliy] frame update error', err); } }
     if (composer) composer.render(dt); else renderer.render(scene, camera);
     fpsT += dt; frames++;
     if (fpsT > 1.5) {
@@ -660,9 +687,17 @@ export async function startApp() {
       const throttled = fps < 6 || document.hidden; // a hidden/occluded tab is not a slow GPU
       if (!throttled) {
         fpsCap = Math.max(fpsCap * 0.97, fps);                    // the display's real refresh (60, 40, 120 …)
-        if (fps < Math.min(40, fpsCap * 0.8) && pr > Q.minDpr) npr = Math.max(Q.minDpr, pr - 0.15);
-        else if (fps > fpsCap * 0.92 && pr < maxPr) npr = Math.min(maxPr, pr + 0.1);
-        if (npr !== pr) { renderer.setPixelRatio(npr); onResize(); }
+        // resolution changes reallocate the effect buffers (a visible blink), so change rarely:
+        // only on a sustained trend, never while you drag the view or the camera is flying
+        const want = fps < Math.min(40, fpsCap * 0.8) ? -1 : fps > fpsCap * 0.93 ? 1 : 0;
+        dprTrend = want && want === Math.sign(dprTrend) ? dprTrend + want : want;
+        const busy = down || flight || look.dragging;
+        if (!busy && Math.abs(dprTrend) >= 3 && clock.getElapsed() - lastDprChange > 6) {
+          if (dprTrend < 0 && pr > Q.minDpr) npr = Math.max(Q.minDpr, pr - 0.2);
+          else if (dprTrend > 0 && pr < maxPr) npr = Math.min(maxPr, pr + 0.15);
+          dprTrend = 0;
+        }
+        if (npr !== pr) { renderer.setPixelRatio(npr); onResize(); lastDprChange = clock.getElapsed(); }
         // still too slow at the lowest resolution: switch effects off step by step
         slowCount = fps < Math.min(24, fpsCap * 0.5) && pr <= Q.minDpr + 0.01 ? slowCount + 1 : 0;
         if (slowCount >= 3 && degrade < 3) {
