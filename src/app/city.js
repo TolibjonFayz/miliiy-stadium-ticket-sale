@@ -121,7 +121,9 @@ export function buildCity(renderer, { quality = 'pro', Q = {} } = {}) {
   }
   const bGeo = new THREE.BoxGeometry(1, 1, 1); bGeo.translate(0, 0.5, 0);
   const bMat = new THREE.MeshStandardMaterial({ color: 0x4a4846, roughness: 0.85, metalness: 0.05 });
+  const nightU = { value: 1 };
   bMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uNight = nightU;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vLoc; varying vec3 vNrm; varying float vId;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -129,7 +131,7 @@ export function buildCity(renderer, { quality = 'pro', Q = {} } = {}) {
         vLoc = position * scl; vNrm = normal; vId = float(gl_InstanceID);`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vLoc; varying vec3 vNrm; varying float vId;
+        varying vec3 vLoc; varying vec3 vNrm; varying float vId; uniform float uNight;
         float hh(vec3 p){ return fract(sin(dot(p, vec3(127.1,311.7,74.7)))*43758.5453); }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (abs(vNrm.y) < 0.5) {
@@ -140,7 +142,7 @@ export function buildCity(renderer, { quality = 'pro', Q = {} } = {}) {
           float rnd = hh(vec3(id, vId + sign(vNrm.x) * 3.0 + sign(vNrm.z) * 7.0));
           float lit = step(0.7, rnd);
           vec3 warm = mix(vec3(1.0, 0.72, 0.38), vec3(0.75, 0.85, 1.0), step(0.9, rnd));
-          totalEmissiveRadiance += win * lit * warm * (0.5 + 1.1 * hh(vec3(id.yx, vId)));
+          totalEmissiveRadiance += win * lit * warm * (0.5 + 1.1 * hh(vec3(id.yx, vId))) * uNight;
           diffuseColor.rgb *= mix(1.0, 0.35, win);
         } else { diffuseColor.rgb *= 0.5; }`);
   };
@@ -168,7 +170,7 @@ export function buildCity(renderer, { quality = 'pro', Q = {} } = {}) {
   }
   const lGeo = new THREE.BufferGeometry(); lGeo.setAttribute('position', new THREE.Float32BufferAttribute(lights, 3));
   const lMat = new THREE.PointsMaterial({ map: sprite, color: 0xffb35c, size: hi ? 14 : 10, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-  group.add(new THREE.Points(lGeo, lMat));
+  const streetPts = new THREE.Points(lGeo, lMat); group.add(streetPts);
 
   // Traffic: moving head/tail light points animated in the vertex shader
   if (hi && Q.traffic !== false) {
@@ -225,7 +227,8 @@ export function buildCity(renderer, { quality = 'pro', Q = {} } = {}) {
     const lamps = []; const lampN = 120;
     for (let i = 0; i < lampN; i++) { rr(i / lampN, 72, tmp); lamps.push(tmp.x, 9, tmp.z); rr((i + 0.5) / lampN, 100, tmp); lamps.push(tmp.x, 9, tmp.z); }
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lamps, 3));
-    group.add(new THREE.Points(lg, new THREE.PointsMaterial({ map: sprite, color: 0xffdfae, size: 5, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })));
+    const plazaPts = new THREE.Points(lg, new THREE.PointsMaterial({ map: sprite, color: 0xffdfae, size: 5, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    group.add(plazaPts); group.userData.plazaPts = plazaPts;
     const poleG = (() => {
       const pole = new THREE.CylinderGeometry(0.06, 0.1, 9, 8); pole.translate(0, 4.5, 0);
       const head = new THREE.CylinderGeometry(0.28, 0.18, 0.35, 10); head.translate(0, 9.1, 0);
@@ -244,5 +247,12 @@ export function buildCity(renderer, { quality = 'pro', Q = {} } = {}) {
   }
 
   group.userData.update = (t) => { if (group.userData.traffic) group.userData.traffic.uniforms.uTime.value = t; };
+  /** 1 = night (windows, streetlights, headlights on), 0 = day */
+  group.userData.setNight = (k) => {
+    nightU.value = 0.04 + 0.96 * k;
+    streetPts.visible = k > 0.15; lMat.opacity = k;
+    if (group.userData.plazaPts) { group.userData.plazaPts.visible = k > 0.15; group.userData.plazaPts.material.opacity = k; }
+    group.traverse((o) => { if (o.isPoints && o.material.uniforms?.uMap && o !== streetPts) o.visible = k > 0.15; });
+  };
   return group;
 }

@@ -41,6 +41,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .ver:hover { color: #fff; }
 .cart-btn { position: relative; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(14px); }
 .cart-btn svg { width: 20px; }
+.tod-btn { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(14px); font-size: 17px; }
 .q-btn { height: 42px; padding: 0 12px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(14px); color: var(--mut); font-size: 12px; font-weight: 700; white-space: nowrap; }
 .q-btn:hover { color: #fff; }
 .snd-btn { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(14px); color: var(--mut); }
@@ -169,7 +170,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .top-r { flex-wrap: wrap; justify-content: flex-end; gap: 6px; width: 100%; }
   .langs button { padding: 5px 7px; font-size: 11px; }
   .q-btn { height: 36px; padding: 0 9px; font-size: 11px; }
-  .snd-btn, .cart-btn { width: 36px; height: 36px; }
+  .snd-btn, .cart-btn, .tod-btn { width: 36px; height: 36px; }
   #credit { left: 12px; right: 12px; text-align: center; font-size: 9px; }
   .menu { right: 12px; left: 12px; width: auto; }
   #hero { left: 18px; right: 18px; bottom: 9vh; }

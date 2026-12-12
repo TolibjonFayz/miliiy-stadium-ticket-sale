@@ -10,6 +10,7 @@ import { createMatch } from './match.js';
 import { createCrowdAudio } from './audio.js';
 import { uzFlagTexture } from './textures.js';
 import { pickTier, TIER_LABEL } from './quality.js';
+import { createTimeOfDay } from './timeofday.js';
 import * as API from './api.js';
 
 const LOGO = `<svg viewBox="0 0 64 40" aria-hidden="true"><path d="M2 38 L2 22 Q8 4 14 22 Q20 4 26 22 Q32 2 38 22 Q44 4 50 22 Q56 4 62 22 L62 38" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/><path d="M14 22 L14 38 M26 22 L26 38 M38 22 L38 38 M50 22 L50 38" stroke="currentColor" stroke-width="2.4"/></svg>`;
@@ -40,6 +41,7 @@ export async function startApp() {
     <div class="top-r">
       <button class="match-btn" data-act="matches"><span class="dot"></span><span class="m-title"></span><span class="m-when"></span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
       <div class="langs">${['uz', 'ru', 'en'].map((l) => `<button data-lang="${l}">${l.toUpperCase()}</button>`).join('')}</div>
+      <button class="tod-btn" data-act="tod" title="">🌙</button>
       <button class="q-btn" data-act="quality" title="Quality"></button>
       <button class="snd-btn" data-act="sound" title="Sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path class="w1" d="M16 9a4 4 0 010 6" fill="none" stroke="currentColor" stroke-width="1.8"/><path class="w2" d="M18.5 6.5a8 8 0 010 11" fill="none" stroke="currentColor" stroke-width="1.8"/><path class="x" d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="1.8"/></svg></button>
       <button class="cart-btn" data-act="cart"><svg viewBox="0 0 24 24"><path d="M3 5h3l2.2 10.2a2 2 0 002 1.6h7.6a2 2 0 002-1.5L21 8H7" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><i class="badge">0</i></button>
@@ -100,7 +102,7 @@ export async function startApp() {
     envHdr.dispose(); pm.dispose();
     skyHdr.minFilter = THREE.LinearFilter; skyHdr.magFilter = THREE.LinearFilter; skyHdr.generateMipmaps = false;
   }
-  scene.add(new THREE.HemisphereLight(0x8aa2e6, 0x1a2418, hi ? 0.16 : 0.3));
+  const hemi = new THREE.HemisphereLight(0x8aa2e6, 0x1a2418, hi ? 0.16 : 0.3); scene.add(hemi);
   // Floodlights: spotlights on the inner roof ring aimed across the bowl (they don't light the city)
   const floodTargets = [];
   for (let k = 0; k < Q.spots; k++) {
@@ -143,12 +145,12 @@ export async function startApp() {
     },
   });
   scene.add(game.group);
-  if (Q.shadows) game.group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  if (Q.tier !== 'low') game.group.traverse((o) => { if (o.isMesh) o.castShadow = true; }); // floodlight (high) and sun (medium/high) shadows
   const wave = { next: 14, t0: -1, ang0: 0 };
   setLoad(0.92);
 
   // ---------------------------------------------------------------- Post-processing (Pro)
-  let composer = null, dof = null, dofPass = null, n8 = null, bloom = null;
+  let composer = null, dof = null, dofPass = null, n8 = null, bloom = null, toneFx = null, PPmod = null;
   if (hi) {
     const PP = await import('postprocessing');
     const { N8AOPostPass } = await import('n8ao');
@@ -163,10 +165,20 @@ export async function startApp() {
     composer.addPass(dofPass);
     bloom = new PP.BloomEffect({ mipmapBlur: true, luminanceThreshold: 1.0, luminanceSmoothing: 0.3, intensity: 0.95, radius: 0.7 });
     const vignette = new PP.VignetteEffect({ darkness: 0.55, offset: 0.28 });
-    const tone = new PP.ToneMappingEffect({ mode: PP.ToneMappingMode.AGX });
+    const tone = new PP.ToneMappingEffect({ mode: PP.ToneMappingMode.AGX }); toneFx = tone; PPmod = PP;
     composer.addPass(new PP.EffectPass(camera, bloom, vignette, tone));
     composer.addPass(new PP.EffectPass(camera, new PP.SMAAEffect()));
   }
+
+  // ---------------------------------------------------------------- Night / day / sunset
+  const tod = createTimeOfDay({ scene, renderer, stadium, city, nightSky: sky, hemi, moon, spots: floodTargets, Q, bloom });
+  let todFog = null;
+  const TOD_ORDER = ['night', 'day', 'sunset'], TOD_ICON = { night: '🌙', day: '☀️', sunset: '🌇' };
+  function setTod(name) {
+    // AgX keeps the floodlit night natural; ACES gives daylight its colour
+    if (toneFx) toneFx.mode = name === 'night' ? PPmod.ToneMappingMode.AGX : PPmod.ToneMappingMode.ACES_FILMIC;
+    else renderer.toneMapping = name === 'night' ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
+    const r = tod.set(name); todFog = r.fog ? r : null; localStorage.setItem('milliy-tod', name); const b = root.querySelector('.tod-btn'); if (b) { b.textContent = TOD_ICON[name]; b.title = T[S.lang][name]; } }
 
   // ---------------------------------------------------------------- Controls & camera flights
   const controls = new OrbitControls(camera, canvas);
@@ -639,6 +651,7 @@ export async function startApp() {
     else if (act === 'cart') { renderCart(); openDrawer('cart'); }
     else if (act === 'close') closeDrawer();
     else if (act === 'back') goSection(S.section);
+    else if (act === 'tod') { setTod(TOD_ORDER[(TOD_ORDER.indexOf(tod.current) + 1) % TOD_ORDER.length]); }
     else if (act === 'quality') {
       const order = ['auto', 'low', 'medium', 'high'];
       const cur = Q.auto ? 'auto' : Q.tier, next = order[(order.indexOf(cur) + 1) % order.length];
@@ -670,6 +683,7 @@ export async function startApp() {
   window.addEventListener('resize', onResize);
 
   await loadMatch(MATCHES[0]);
+  { const saved = localStorage.getItem('milliy-tod'); if (saved && saved !== 'night' && TOD_ORDER.includes(saved)) setTod(saved); }
   // warm up every shader now, so nothing stalls (or blinks) the first time you open a seat or sector
   {
     const warm = [crowd?.mesh, stadium.group.getObjectByName('grass-shells'), stadium.group.getObjectByName('beams')].filter(Boolean);
@@ -685,7 +699,7 @@ export async function startApp() {
 
   const clock = new THREE.Timer();
   let frames = 0, fpsT = 0, slowCount = 0, fpsCap = 30, dprTrend = 0, lastDprChange = 0;
-  window.__milliy = { S, scene, sky, game, audio, crowdU, wave, camera, controls, stadium, renderer, goSection, goSeat, goMap, layout, get fps() { return frames; } };
+  window.__milliy = { S, scene, sky, game, audio, crowdU, wave, tod, hemi, setTod, camera, controls, stadium, renderer, goSection, goSeat, goMap, layout, get fps() { return frames; } };
   renderer.setAnimationLoop(() => {
     clock.update(); const dt = Math.min(clock.getDelta(), 0.05), time = clock.getElapsed();
     try {
@@ -701,8 +715,8 @@ export async function startApp() {
       stadium.setAtmos(atm.b * Q.beams * (degrade < 2 ? 1 : 0), atm.g);
       atm.grass = (atm.grass ?? 0) + ((S.mode === 'seat' || S.mode === 'section' ? 1 : 0) - (atm.grass ?? 0)) * k;
       stadium.setGrass(atm.grass > 0.02 && Q.grass && degrade < 2 ? atm.grass : 0);
-      scene.fog.density = atm.f;
-      scene.fog.color.copy(fogDark).lerp(fogLit, THREE.MathUtils.clamp((atm.f - 0.0006) / 0.0018, 0, 1)); }
+      if (todFog) { scene.fog.color.copy(todFog.fog); scene.fog.density = todFog.fogD * (0.6 + 0.4 * atm.f / 0.0006); }
+      else { scene.fog.density = atm.f; scene.fog.color.copy(fogDark).lerp(fogLit, THREE.MathUtils.clamp((atm.f - 0.0006) / 0.0018, 0, 1)); } }
     stadium.update(time, dt);
     city.userData.update(time);
     if (!(S.mode === 'tv' && tv.replay)) game.update(time, dt);

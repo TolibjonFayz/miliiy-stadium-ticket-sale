@@ -366,12 +366,35 @@ export async function buildStadium(renderer, layout, { quality = 'pro', Q = {}, 
     atmos.glarePts.visible = f > 0.3;
   };
 
+  /** night = 1 (floodlights, facade lighting, night light bake), 0 = full daylight */
+  const floodMat = meshes.floods?.material, baseFlood = floodMat?.emissiveIntensity ?? 1;
+  const glassBase = M.glass.emissiveIntensity, concBase = M.concourse.emissiveIntensity, underBase = M.roofUnder.emissiveIntensity;
+  const setNight = (k, floods = k) => {
+    uniforms.uFlame.value = k;
+    uniforms.uBakeK.value = 2.6 * k;          // baked floodlight/lamp light
+    uniforms.uDirectK.value = 1 - k;           // real-time sun on the architecture
+    if (floodMat) floodMat.emissiveIntensity = 0.25 + (baseFlood - 0.25) * floods;
+    M.glass.emissiveIntensity = glassBase * (0.25 + 0.75 * k);
+    M.concourse.emissiveIntensity = concBase * (0.15 + 0.85 * k);
+    M.roofUnder.emissiveIntensity = underBase * k;
+    atmos.nightK = floods;
+  };
+  if (Q.tier && Q.tier !== 'low') { // daylight shadows: the roof shades the stands, players shade the pitch
+    for (const k of ['roofTop', 'roofUnder', 'facade', 'roofEdge', 'trusses', 'bowl', 'columns', 'closure']) if (meshes[k]) meshes[k].castShadow = true;
+    for (const k of ['bowl', 'plaza', 'closure', 'columns']) if (meshes[k]) meshes[k].receiveShadow = true;
+    seats.mesh.receiveShadow = true;
+    group.getObjectByName('pitch').receiveShadow = true;
+    const sh = group.getObjectByName('grass-shells'); if (sh) sh.receiveShadow = true;
+    group.traverse((o) => { if (o.isMesh && o.parent && o.parent.type === 'Group' && o.geometry?.type === 'CylinderGeometry' && o.material?.color?.getHex?.() === 0xffffff) o.castShadow = true; });
+  }
+
   /** beams: 0..1 strength of volumetric light, glare: 0..1 halo strength */
   const setAtmos = (beams, glare) => {
-    atmos.beams.value = beams * 0.11; atmos.beamGroup.visible = beams > 0.001;
-    atmos.glareMat.opacity = glare;
+    const nk = atmos.nightK ?? 1;
+    atmos.beams.value = beams * 0.11 * nk; atmos.beamGroup.visible = beams * nk > 0.001;
+    atmos.glareMat.opacity = glare * nk; atmos.glarePts.visible = atmos.glarePts.visible && nk > 0.05;
   };
-  return { group, meshes, seats, overlays, uniforms, update, setRoofFade, setAtmos, setGrass, screenTex, baked, floods };
+  return { group, meshes, seats, overlays, uniforms, update, setRoofFade, setAtmos, setGrass, setNight, screenTex, baked, floods };
 }
 
 function seatGeometry(hi) {
