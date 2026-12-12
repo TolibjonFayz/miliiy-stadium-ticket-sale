@@ -14,7 +14,7 @@ import { createTimeOfDay } from './timeofday.js';
 import * as API from './api.js';
 
 const LOGO = `<svg viewBox="0 0 64 40" aria-hidden="true"><path d="M2 38 L2 22 Q8 4 14 22 Q20 4 26 22 Q32 2 38 22 Q44 4 50 22 Q56 4 62 22 L62 38" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/><path d="M14 22 L14 38 M26 22 L26 38 M38 22 L38 38 M50 22 L50 38" stroke="currentColor" stroke-width="2.4"/></svg>`;
-const HEAT = [[300000, '#ffc935'], [200000, '#ff7a59'], [120000, '#b18cff'], [90000, '#38bdf8'], [0, '#2ff5a8']];
+const HEAT = [[400000, '#ffc935'], [250000, '#ff7a59'], [90000, '#b18cff'], [60000, '#38bdf8'], [0, '#2ff5a8']];
 const heatColor = (p) => HEAT.find(([min]) => p >= min)[1];
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
@@ -178,7 +178,9 @@ export async function startApp() {
     // AgX keeps the floodlit night natural; ACES gives daylight its colour
     if (toneFx) toneFx.mode = name === 'night' ? PPmod.ToneMappingMode.AGX : PPmod.ToneMappingMode.ACES_FILMIC;
     else renderer.toneMapping = name === 'night' ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
-    const r = tod.set(name); todFog = r.fog ? r : null; localStorage.setItem('milliy-tod', name); const b = root.querySelector('.tod-btn'); if (b) { b.textContent = TOD_ICON[name]; b.title = T[S.lang][name]; } }
+    const r = tod.set(name);
+    for (const o of stadium.overlays.children) { o.material.blending = name === 'night' ? THREE.AdditiveBlending : THREE.NormalBlending; o.material.needsUpdate = true; }
+    if (S.free) repaint(); todFog = r.fog ? r : null; localStorage.setItem('milliy-tod', name); const b = root.querySelector('.tod-btn'); if (b) { b.textContent = TOD_ICON[name]; b.title = T[S.lang][name]; } }
 
   // ---------------------------------------------------------------- Controls & camera flights
   const controls = new OrbitControls(camera, canvas);
@@ -256,8 +258,9 @@ export async function startApp() {
     for (const o of stadium.overlays.children) {
       const s = o.userData.section;
       let op = 0;
-      if (S.mode === 'map') { op = s === S.hoverSection ? 0.62 : 0.2; o.material.color.set(s === S.hoverSection ? '#ffffff' : heatColor(priceOf(s, S.match))); }
-      else if (S.mode === 'section' && s === S.hoverSection && s !== S.section) { op = 0.35; o.material.color.set('#ffffff'); }
+      const dayK = tod.current === 'night' ? 1 : 2.1; // additive glow at night, solid tint by day
+      if (S.mode === 'map') { op = Math.min(0.85, (s === S.hoverSection ? 0.62 : 0.2) * dayK); o.material.color.set(s === S.hoverSection ? '#ffffff' : heatColor(priceOf(s, S.match))); }
+      else if (S.mode === 'section' && s === S.hoverSection && s !== S.section) { op = Math.min(0.8, 0.35 * dayK); o.material.color.set('#ffffff'); }
       o.material.opacity = op; o.visible = op > 0 || true;
     }
   }

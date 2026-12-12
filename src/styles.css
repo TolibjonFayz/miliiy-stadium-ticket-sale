@@ -97,7 +97,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #legend { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 6; display: flex; gap: 6px; align-items: center; padding: 8px 12px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(14px); font-size: 12px; transition: opacity .3s; }
 #legend:empty { opacity: 0; pointer-events: none; }
 .lg-t { color: var(--mut); margin-right: 4px; }
-.chip { display: flex; align-items: center; gap: 5px; padding: 0 6px; }
+.chip { display: flex; align-items: center; gap: 5px; padding: 0 6px; white-space: nowrap; }
 .chip i { width: 10px; height: 10px; border-radius: 50%; }
 
 #tip { position: absolute; left: 0; top: 0; z-index: 20; pointer-events: none; padding: 9px 12px; border-radius: 10px; background: rgba(8, 11, 18, .9); border: 1px solid var(--line); font-size: 13px; line-height: 1.45; opacity: 0; transition: opacity .12s; white-space: nowrap; }

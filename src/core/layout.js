@@ -2,20 +2,23 @@
 import * as THREE from 'three';
 import { P, rr, arcTable, CORNER_S, rowFrontD, rowY } from './geometry.js';
 
-// Stand numbering follows Milliy's sector scheme: lower tier 1–4, upper tier 5–8.
+// Sector scheme follows the published Milliy Stadium plan: lower tier stands 1–4, upper tier 5–8,
+// letters run clockwise from a corner. Lower long stands A–F, lower ends A–E, upper stands A–H → 54 sectors.
 export const STANDS = [
-  { key: 'W', lower: 1, upper: 5, s0: CORNER_S[3] - 1, s1: CORNER_S[0], count: 8, name: { uz: "G'arbiy tribuna", ru: 'Западная трибуна', en: 'West Stand' }, main: true },
-  { key: 'N', lower: 2, upper: 6, s0: CORNER_S[0], s1: CORNER_S[1], count: 6, name: { uz: 'Shimoliy tribuna', ru: 'Северная трибуна', en: 'North Stand' } },
-  { key: 'E', lower: 3, upper: 7, s0: CORNER_S[1], s1: CORNER_S[2], count: 8, name: { uz: 'Sharqiy tribuna', ru: 'Восточная трибуна', en: 'East Stand' } },
-  { key: 'S', lower: 4, upper: 8, s0: CORNER_S[2], s1: CORNER_S[3], count: 6, name: { uz: 'Janubiy tribuna', ru: 'Южная трибуна', en: 'South Stand' } },
+  { key: 'W', lower: 1, upper: 5, s0: CORNER_S[3] - 1, s1: CORNER_S[0], lc: 6, uc: 8, name: { uz: "G'arbiy tribuna", ru: 'Западная трибуна', en: 'West Stand' }, main: true },
+  { key: 'N', lower: 2, upper: 6, s0: CORNER_S[0], s1: CORNER_S[1], lc: 5, uc: 8, name: { uz: 'Shimoliy tribuna', ru: 'Северная трибуна', en: 'North Stand' } },
+  { key: 'E', lower: 3, upper: 7, s0: CORNER_S[1], s1: CORNER_S[2], lc: 6, uc: 8, name: { uz: 'Sharqiy tribuna', ru: 'Восточная трибуна', en: 'East Stand' } },
+  { key: 'S', lower: 4, upper: 8, s0: CORNER_S[2], s1: CORNER_S[3], lc: 5, uc: 8, name: { uz: 'Janubiy tribuna', ru: 'Южная трибуна', en: 'South Stand' } },
 ];
 const LETTERS = 'ABCDEFGH';
 
+// Price structure from real Uzbekistan home-match ticketing (stadion.uz, Uzbekistan–Qatar):
+// lower centre 500k, lower sides 300k, upper centre 100k, upper sides 75k (scaled per match).
 function priceFor(stand, tier, k, count) {
-  const centre = Math.abs((k + 0.5) / count - 0.5) < 0.2; // middle sections of a stand
-  if (stand.key === 'W') return tier === 'lower' ? (centre ? 350000 : 220000) : (centre ? 160000 : 120000);
-  if (stand.key === 'E') return tier === 'lower' ? (centre ? 250000 : 180000) : (centre ? 120000 : 90000);
-  return tier === 'lower' ? 90000 : 60000; // ends — fan stands
+  const long = stand.key === 'W' || stand.key === 'E';
+  const centre = long && Math.abs((k + 0.5) / count - 0.5) < (tier === 'lower' ? 0.2 : 0.26);
+  if (tier === 'lower') return centre ? 500000 : 300000;
+  return centre ? 100000 : 75000;
 }
 
 function hash(n) { n = (n ^ 61) ^ (n >>> 16); n = n + (n << 3); n = n ^ (n >>> 4); n = Math.imul(n, 0x27d4eb2d); n = n ^ (n >>> 15); return (n >>> 0) / 4294967296; }
@@ -32,14 +35,15 @@ export function buildLayout() {
   for (const tierName of ['lower', 'upper']) {
     const tier = P[tierName];
     for (const st of STANDS) {
-      for (let k = 0; k < st.count; k++) {
-        const s0 = st.s0 + (st.s1 - st.s0) * (k / st.count);
-        const s1 = st.s0 + (st.s1 - st.s0) * ((k + 1) / st.count);
+      const count = tierName === 'lower' ? st.lc : st.uc;
+      for (let k = 0; k < count; k++) {
+        const s0 = st.s0 + (st.s1 - st.s0) * (k / count);
+        const s1 = st.s0 + (st.s1 - st.s0) * ((k + 1) / count);
         const id = `${tierName === 'lower' ? st.lower : st.upper}${LETTERS[k]}`;
         const section = {
           index: sections.length, id, tier: tierName, stand: st.key, standName: st.name,
           s0, s1, rows: tier.rows, seatStart: pos.length / 3, seatCount: 0,
-          price: priceFor(st, tierName, k, st.count), rowStarts: [],
+          price: priceFor(st, tierName, k, count), rowStarts: [],
         };
         for (let r = 0; r < tier.rows; r++) {
           const d = rowFrontD(tier, r) + 0.42;
@@ -138,7 +142,7 @@ export function availability(layout, matchSeed, soldBase = 0.62) {
   };
   for (let i = 0; i < seats.n; i++) {
     const s = sections[seats.sec[i]];
-    const demand = s.price >= 300000 ? 0.1 : s.price <= 90000 ? 0.12 : 0; // premium and fan ends sell faster
+    const demand = s.price >= 500000 ? 0.06 : s.price <= 75000 ? 0.14 : 0; // the cheapest upper seats sell out first
     const n = vnoise(seats.u[i] / 7, seats.row[i] / 3 + seats.tier[i] * 50, matchSeed) * 0.75 + hash(i * 31 + matchSeed) * 0.25;
     free[i] = n > soldBase + demand ? 1 : 0;
   }

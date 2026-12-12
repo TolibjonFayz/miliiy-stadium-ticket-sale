@@ -1,8 +1,8 @@
 // Matches, pricing and translations. Demo fixtures: replace with the club/federation API.
 export const MATCHES = [
-  { id: 'uzb-jpn', home: "O'zbekiston", away: 'Yaponiya', homeEn: 'Uzbekistan', awayEn: 'Japan', homeRu: 'Узбекистан', awayRu: 'Япония', comp: { uz: "Do'stona o'yin", ru: 'Товарищеский матч', en: 'International friendly' }, date: '2027-03-26T19:30:00+05:00', mult: 1.25, seed: 1201 },
-  { id: 'bun-pak', home: 'Bunyodkor', away: 'Paxtakor', homeEn: 'Bunyodkor', awayEn: 'Pakhtakor', homeRu: 'Бунёдкор', awayRu: 'Пахтакор', comp: { uz: 'Superliga · Toshkent derbisi', ru: 'Суперлига · Ташкентское дерби', en: 'Super League · Tashkent derby' }, date: '2027-04-10T18:00:00+05:00', mult: 0.6, seed: 3307 },
-  { id: 'uzb-aus', home: "O'zbekiston", away: 'Avstraliya', homeEn: 'Uzbekistan', awayEn: 'Australia', homeRu: 'Узбекистан', awayRu: 'Австралия', comp: { uz: "Do'stona o'yin", ru: 'Товарищеский матч', en: 'International friendly' }, date: '2027-06-08T20:00:00+05:00', mult: 1.1, seed: 5519 },
+  { id: 'uzb-jpn', home: "O'zbekiston", away: 'Yaponiya', homeEn: 'Uzbekistan', awayEn: 'Japan', homeRu: 'Узбекистан', awayRu: 'Япония', comp: { uz: "Do'stona o'yin", ru: 'Товарищеский матч', en: 'International friendly' }, date: '2027-03-26T19:30:00+05:00', mult: 1.0, seed: 1201 },
+  { id: 'bun-pak', home: 'Bunyodkor', away: 'Paxtakor', homeEn: 'Bunyodkor', awayEn: 'Pakhtakor', homeRu: 'Бунёдкор', awayRu: 'Пахтакор', comp: { uz: 'Superliga · Toshkent derbisi', ru: 'Суперлига · Ташкентское дерби', en: 'Super League · Tashkent derby' }, date: '2027-04-10T18:00:00+05:00', mult: 0.2, seed: 3307 },
+  { id: 'uzb-aus', home: "O'zbekiston", away: 'Avstraliya', homeEn: 'Uzbekistan', awayEn: 'Australia', homeRu: 'Узбекистан', awayRu: 'Австралия', comp: { uz: "Do'stona o'yin", ru: 'Товарищеский матч', en: 'International friendly' }, date: '2027-06-08T20:00:00+05:00', mult: 0.9, seed: 5519 },
 ];
 
 export const T = {
@@ -63,7 +63,7 @@ export function matchWhen(m, lang) {
 
 export const priceOf = (section, match) => Math.round((section.price * match.mult) / 5000) * 5000;
 
-export const GATES = { W: 1, N: 4, E: 2, S: 3 };
+export const GATES = { W: 1, N: 2, E: 3, S: 4 }; // entrances 1–4 as on the stadium plan
 
 // Kit colours per match (shirt / shorts / socks / goalkeeper)
 const UZB = { shirt: '#f4f6f8', shorts: '#1e3a8a', socks: '#f4f6f8', gk: '#16a34a' };

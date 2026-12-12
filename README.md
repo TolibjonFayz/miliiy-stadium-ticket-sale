@@ -14,6 +14,15 @@ Then open http://localhost:5180.
 
 Build for hosting: `npm run build`. Upload the `dist/` folder to any static host.
 
+## Viewing modes
+
+- **TV mode** ("Watch the match"): a broadcast main camera on the west stand tracks the ball with automatic zoom. On a goal it cuts to a pitch-side camera on the scorer, then replays the last 6 s at half speed from behind the goal. A small score bug shows the score and minute.
+- **Night / day / sunset** (top-bar button): day and sunset use a physically based sky (Rayleigh/Mie scattering), sky reflections and a real sun. On medium/high tiers the roof shades the stands and players shade the pitch. Floodlights, facade lighting and the night light bake fade out by day.
+
+## Deploy
+
+Vercel builds from `main` on GitHub. Every push redeploys. `vercel.json` sets long cache headers for static assets.
+
 ## Quality tiers
 
 `src/app/quality.js` picks a tier automatically from the GPU name, the device type and its memory. You can override it with `?q=low|medium|high` or the quality button in the top bar (the choice is remembered).
@@ -35,7 +44,7 @@ At runtime, resolution adapts to the display's real refresh rate. If the device 
 
 - `src/core/geometry.js`: the stadium's plan, modelled from the real GMP Architekten design. It has a rounded-rectangle bowl, two tiers, a VIP band, 52 tensile-membrane crown arches and a pleated roof.
 - `src/core/shell.js`: builds the architecture from that plan in code (the same code runs in the browser and in Node).
-- `src/core/layout.js`: lays out 56 sectors (1A–4H lower tier, 5A–8F upper tier) and 34,640 individual seats, using Milliy's seat colours (green lower bowl with white stripes, navy upper bowl).
+- `src/core/layout.js`: lays out **54 sectors** matching the published Milliy plan (lower tier stands 1–4, upper tier 5–8, letters clockwise from a corner; lower long stands A–F, lower ends A–E, upper stands A–H) and 34,556 seats. It uses Milliy's seat colours (green lower bowl with white stripes, navy upper bowl). Price structure follows real home-match ticketing: lower centre 500k, lower sides 300k, upper centre 100k, upper sides 75k (scaled per match).
 - `src/app/stadium.js`: materials, pitch, goals, LED ribbons, floodlights, screens, instanced seats, and the "Flame of the East" facade lighting.
 - `src/app/city.js`: night-time Tashkent around the stadium, with lit windows, streetlights, moving traffic and the park.
 - `src/app/app.js`: the camera flights (aerial view → sector → your seat), picking, cart, checkout and QR tickets.
