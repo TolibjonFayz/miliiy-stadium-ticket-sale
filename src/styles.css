@@ -105,6 +105,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #credit { position: absolute; right: 24px; bottom: 10px; z-index: 5; font-size: 10px; color: rgba(220, 228, 240, .45); transition: opacity .4s; }
 #credit a { color: inherit; }
 #app:not([data-mode="intro"]) #credit { opacity: 0; pointer-events: none; }
+#tvbug { position: absolute; left: 24px; top: 74px; z-index: 6; display: none; align-items: center; gap: 0; font-weight: 800; font-size: 14px; border-radius: 8px; overflow: hidden; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+#tvbug > * { padding: 7px 10px; }
+#tvbug .h, #tvbug .a { background: rgba(8, 11, 18, .85); letter-spacing: .06em; }
+#tvbug .sc { background: #ffc935; color: #141006; min-width: 54px; text-align: center; }
+#tvbug .min { font-style: normal; background: rgba(8, 11, 18, .7); color: var(--mut); font-size: 12px; }
+#tvbug .rp { display: none; font-style: normal; background: #e11d48; color: #fff; font-size: 12px; letter-spacing: .1em; }
+#app[data-mode="tv"] #tvbug { display: flex; }
+#app.replaying #tvbug .rp { display: block; }
+#app[data-mode="tv"] #demo, #app[data-mode="tv"] #hint, #app[data-mode="tv"] #info { display: none; }
 #toast { position: absolute; left: 50%; top: 120px; transform: translate(-50%, -8px); z-index: 30; padding: 10px 16px; border-radius: 999px; background: #1a1f29; border: 1px solid var(--line); opacity: 0; transition: .25s; pointer-events: none; font-size: 13px; }
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
 #demo { position: absolute; left: 24px; top: 70px; z-index: 6; font-size: 11px; color: #ffd98a; padding: 5px 10px; border-radius: 999px; background: rgba(60, 40, 0, .45); border: 1px solid rgba(255, 201, 53, .25); }

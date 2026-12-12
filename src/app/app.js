@@ -5,7 +5,7 @@ import { buildLayout, availability } from '../core/layout.js';
 import { P } from '../core/geometry.js';
 import { buildStadium } from './stadium.js';
 import { buildCity, buildSky } from './city.js';
-import { MATCHES, T, fmtUZS, matchLabel, matchWhen, priceOf, GATES, KITS } from './data.js';
+import { MATCHES, T, fmtUZS, matchLabel, matchWhen, priceOf, GATES, KITS, SHORT } from './data.js';
 import { createMatch } from './match.js';
 import { createCrowdAudio } from './audio.js';
 import { uzFlagTexture } from './textures.js';
@@ -51,7 +51,7 @@ export async function startApp() {
     <h1>MILLIY<br/>STADIUM</h1>
     <p class="sub" data-t="heroSub"></p>
     <div class="fixture"><div class="teams"></div><div class="when"></div></div>
-    <div class="hero-cta"><button class="btn gold" data-act="choose"><span data-t="choose"></span> →</button></div>
+    <div class="hero-cta"><button class="btn gold" data-act="choose"><span data-t="choose"></span> →</button><button class="btn ghost" data-act="tv">📺 <span data-t="watch"></span></button></div>
   </section>
   <div id="info"><div class="code"></div><div class="lines"><div class="l1"></div><div class="l2"></div></div></div>
   <div id="actions"></div>
@@ -59,6 +59,7 @@ export async function startApp() {
   <div id="hint"></div>
   <div id="tip"></div>
   <div id="toast"></div>
+  <div id="tvbug"><b class="h"></b><span class="sc"></span><b class="a"></b><i class="min"></i><em class="rp" data-t="replay"></em></div>
   <div id="credit">Ovoz / Sound: <a href="https://opengameart.org/content/free-crowd-cheering-sounds" target="_blank" rel="noopener">Gregor Quendel</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC-BY 4.0</a> · Textures: Poly Haven (CC0)</div>
   ${API.DEMO ? '<div id="demo" data-t="demo"></div>' : ''}
   <aside id="drawer"><div class="dr-inner"></div></aside>
@@ -136,6 +137,7 @@ export async function startApp() {
     onAttack: (on) => audio.attack(on),
     onGoal: () => {
       cheer.until = clock.getElapsed() + 9; // the whole crowd jumps
+      if (S.mode === 'tv') tv.replayAt = clock.getElapsed() + 3.6;
       audio.goal();                         // and roars, loud
       redrawScreen();                       // scoreboard just updates the score, no on-screen text
     },
@@ -209,7 +211,7 @@ export async function startApp() {
   }
 
   // atmosphere per mode: beams, glare and floodlit haze inside the bowl
-  const ATM = { intro: [0.45, 1, 0.00055], map: [0, 0.5, 0.0005], section: [0.3, 1, 0.0012], seat: [0.55, 1, 0.0014] };
+  const ATM = { intro: [0.45, 1, 0.00055], map: [0, 0.5, 0.0005], section: [0.3, 1, 0.0012], seat: [0.55, 1, 0.0014], tv: [0.4, 1, 0.0011] };
   const atm = { b: 0.55, g: 1, f: 0.00055 };
   const fogDark = new THREE.Color(0x070a14), fogLit = new THREE.Color(0x24252c);
 
@@ -344,7 +346,8 @@ export async function startApp() {
     S.mode = m; root.dataset.mode = m;
     viewShiftTarget = m === 'intro' ? (window.innerWidth < 760 ? 0.2 : window.innerWidth > 900 ? 0.17 : 0) : 0;
     S.hoverSection = null; S.hoverSeat = -1; tip(null);
-    if (crowd) crowd.mesh.visible = m === 'seat' && S.crowd;
+    if (crowd) crowd.mesh.visible = (m === 'seat' || m === 'tv') && S.crowd;
+    if (m === 'tv' && crowd) crowd.hideAround(-1);
     if (dofPass) dofPass.enabled = m === 'seat' && Q.dof && degrade < 3;
     audio.setLevel({ intro: 0.22, map: 0.3, section: 0.6, seat: 1 }[m] ?? 0.3);
     repaint(); renderText();
@@ -387,6 +390,54 @@ export async function startApp() {
     if (dof) { const dd = eye.distanceTo(tgt); dof.cocMaterial.worldFocusDistance = dd; dof.cocMaterial.worldFocusRange = dd * 2.4; }
     flyTo(eye, eye.clone().add(V(Math.sin(look.baseYaw), Math.tan(look.basePitch), Math.cos(look.baseYaw))), { dur: 1.7, fov: fovFor('seat'), done: () => { controls.enabled = false; } });
   }
+  // ---------------------------------------------------------------- TV mode: broadcast camera + goal replays
+  const tv = { look: new THREE.Vector3(0, 0.6, 0), pos: new THREE.Vector3(0, 21.5, 61.5), cut: 'main', replay: null, replayAt: -1, fov: 26, lastBall: new THREE.Vector3() };
+  function goTV() {
+    setMode('tv'); fadeRoof(1); controls.autoRotate = false;
+    tv.cut = 'main'; tv.replay = null; tv.replayAt = -1;
+    const b = game.ball; tv.look.set(b.x, 0.6, b.z * 0.85);
+    flyTo(V(0, 21.5, 61.5), tv.look.clone(), { dur: 2.0, fov: 28, done: () => { controls.enabled = false; } });
+  }
+  function hfovToV(hdeg) { return THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(hdeg) / 2) / camera.aspect)); }
+  function tvUpdate(dt) {
+    const st = game.state, b = game.ball, now = clock.getElapsed();
+    // goal replay: last 6 s, half speed, from behind the goal
+    if (tv.replayAt > 0 && now > tv.replayAt && !tv.replay) {
+      const frames = game.getReplay(6);
+      if (frames.length > 10) { tv.replay = { frames, t: 0, i: 0 }; tv.cut = 'replay'; root.classList.add('replaying'); }
+      tv.replayAt = -1;
+    }
+    let wantPos, wantLook, fov, snap = false;
+    if (tv.replay) {
+      const r = tv.replay; r.t += dt * 0.5;
+      while (r.i < r.frames.length - 1 && r.frames[r.i + 1].t <= r.t) r.i++;
+      const f = r.frames[r.i]; game.applyFrame(f);
+      wantLook = V(f.ball[0], Math.max(0.6, f.ball[1]), f.ball[2]);
+      wantPos = V(56.8, 3.0, st.shotZ * 0.3 + 6.5); // behind-the-goal camera, between the goal and the boards
+      fov = hfovToV(46);
+      if (r.i === 0) snap = true;
+      if (r.t >= r.frames[r.frames.length - 1].t) { tv.replay = null; tv.cut = 'main'; snap = true; root.classList.remove('replaying'); }
+    } else if ((st.phase === 'celebrate' || st.phase === 'goal') && st.scorer) {
+      const sc = st.scorer, sz = Math.sign(sc.z || 1);
+      wantPos = V(sc.x - 8, 2.3, sc.z - sz * 7); wantLook = V(sc.x, 1.25, sc.z); fov = hfovToV(40);
+      if (tv.cut !== 'close') { tv.cut = 'close'; snap = true; }
+    } else {
+      if (tv.cut !== 'main') { tv.cut = 'main'; snap = true; }
+      const vx = (b.x - tv.lastBall.x) / Math.max(dt, 1e-3);
+      wantLook = V(b.x + THREE.MathUtils.clamp(vx, -8, 8) * 0.6, 0.6, b.z * 0.85);
+      wantPos = V(THREE.MathUtils.clamp(b.x * 0.12, -6, 6), 21.5, 61.5); // main camera position on the west stand, just in front of the upper tier
+      const dist = wantPos.distanceTo(wantLook);
+      fov = THREE.MathUtils.clamp(hfovToV(THREE.MathUtils.radToDeg(2 * Math.atan(26 / dist))), 9, 40);
+    }
+    tv.lastBall.copy(b);
+    const k = snap ? 1 : Math.min(1, dt * 2.2);
+    tv.pos.lerp(wantPos, snap ? 1 : Math.min(1, dt * 1.2)); tv.look.lerp(wantLook, k);
+    tv.fov += (fov - tv.fov) * (snap ? 1 : Math.min(1, dt * 1.5));
+    camera.position.copy(tv.pos); camera.lookAt(tv.look);
+    if (Math.abs(camera.fov - tv.fov) > 0.01) { camera.fov = tv.fov; camera.updateProjectionMatrix(); }
+    const bug = $('#tvbug'); bug.querySelector('.sc').textContent = `${game.score[0]} – ${game.score[1]}`; bug.querySelector('.min').textContent = `${Math.floor(matchMinute)}'`;
+  }
+
   function setOrbitLimits(m) {
     if (m === 'intro') { controls.minDistance = 120; controls.maxDistance = 520; controls.maxPolarAngle = 1.42; controls.minPolarAngle = 0.2; controls.enableZoom = true; }
     if (m === 'map') { controls.minDistance = 110; controls.maxDistance = 420; controls.maxPolarAngle = 1.2; controls.minPolarAngle = 0.0; }
@@ -510,7 +561,10 @@ export async function startApp() {
     } else if (S.mode === 'map') {
       act.innerHTML = `<button class="btn ghost" data-act="home">← MILLIY</button>`;
       hint.innerHTML = `<span>${L.hint}</span>`;
+    } else if (S.mode === 'tv') {
+      act.innerHTML = `<button class="btn ghost" data-act="home">✕ ${L.exitTv}</button>`; hint.innerHTML = '';
     } else { act.innerHTML = ''; hint.innerHTML = ''; }
+    { const ml = S.match; const bug = $('#tvbug'); bug.querySelector('.h').textContent = SHORT[ml.homeEn] || ml.homeEn.slice(0, 3).toUpperCase(); bug.querySelector('.a').textContent = SHORT[ml.awayEn] || ml.awayEn.slice(0, 3).toUpperCase(); }
     legend.innerHTML = S.mode === 'map' ? `<span class="lg-t">${L.heat}</span>` + HEAT.slice().reverse().map(([min, c], k, arr) => `<span class="chip"><i style="background:${c}"></i>${min ? fmtUZS(Math.round(min * S.match.mult / 5000) * 5000).replace(" so'm", '') + '+' : '<' + fmtUZS(Math.round(arr[1][0] * S.match.mult / 5000) * 5000).replace(" so'm", '')}</span>`).join('') : '';
     if ($('#drawer').classList.contains('open') && drawerView === 'cart') renderCart();
   }
@@ -579,6 +633,7 @@ export async function startApp() {
     e.preventDefault();
     if (act === 'home') { closeDrawer(); goIntro(); }
     else if (act === 'choose') goMap();
+    else if (act === 'tv') goTV();
     else if (act === 'map') goMap();
     else if (act === 'matches') $('#match-menu').classList.toggle('open');
     else if (act === 'cart') { renderCart(); openDrawer('cart'); }
@@ -603,7 +658,7 @@ export async function startApp() {
   }
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    if (drawerView) closeDrawer(); else if (S.mode === 'seat') goSection(S.section); else if (S.mode === 'section') goMap(); else if (S.mode === 'map') goIntro();
+    if (drawerView) closeDrawer(); else if (S.mode === 'tv') goIntro(); else if (S.mode === 'seat') goSection(S.section); else if (S.mode === 'section') goMap(); else if (S.mode === 'map') goIntro();
   });
 
   // ---------------------------------------------------------------- Resize & loop
@@ -650,7 +705,7 @@ export async function startApp() {
       scene.fog.color.copy(fogDark).lerp(fogLit, THREE.MathUtils.clamp((atm.f - 0.0006) / 0.0018, 0, 1)); }
     stadium.update(time, dt);
     city.userData.update(time);
-    game.update(time, dt);
+    if (!(S.mode === 'tv' && tv.replay)) game.update(time, dt);
     { const m0 = Math.floor(matchMinute); matchMinute += dt / 60; if (Math.floor(matchMinute) !== m0) redrawScreen(); }
     crowdU.uCheer.value += ((time < cheer.until ? 1 : 0) - crowdU.uCheer.value) * Math.min(1, dt * 3);
     crowdU.uTime.value = time;
@@ -662,6 +717,7 @@ export async function startApp() {
       if (u > 8.2) { wave.t0 = -1; wave.next = time + 25 + Math.random() * 25; crowdU.uWaveAmp.value = 0; }
     }
     sky.material.uniforms.uTime.value = time;
+    if (S.mode === 'tv' && !flight) tvUpdate(dt);
     if (S.mode === 'seat' && !flight && look.eye) {
       const y = look.baseYaw + look.yaw, p = look.basePitch + look.pitch;
       camera.position.copy(look.eye);
@@ -669,11 +725,11 @@ export async function startApp() {
       if (dof) dof.bokehScale += (1.4 - dof.bokehScale) * dt * 2;
     } else {
       if (dof) dof.bokehScale = 0;
-      if (!flight) controls.update(dt);
+      if (!flight && S.mode !== 'tv') controls.update(dt);
     }
     if (needPick && !flight && !look.dragging) { needPick = false; pick(); }
     // depth precision: push the near plane out when the camera is far away (prevents flicker / z-fighting on any GPU)
-    { const dist = S.mode === 'seat' ? 1 : camera.position.distanceTo(controls.target);
+    { const dist = S.mode === 'seat' ? 1 : S.mode === 'tv' ? camera.position.distanceTo(tv.look) : camera.position.distanceTo(controls.target);
       const nearWanted = THREE.MathUtils.clamp(dist * 0.03, 0.25, 12);
       if (Math.abs(nearWanted - camera.near) / camera.near > 0.08) { camera.near = nearWanted; camera.updateProjectionMatrix(); } }
     } catch (err) { if (!window.__milliyErr) { window.__milliyErr = err; console.error('[milliy] frame update error', err); } }

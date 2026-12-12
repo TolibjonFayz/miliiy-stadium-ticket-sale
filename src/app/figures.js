@@ -76,7 +76,7 @@ export function createFigures(N) {
     }
   }
   function commit() { for (const m of Object.values(mesh)) m.instanceMatrix.needsUpdate = true; }
-  return { group, setColors, commitColors, writePose, commit };
+  return { group, setColors, commitColors, writePose, commit, meshes: mesh };
 }
 
 // ---------- poses ----------

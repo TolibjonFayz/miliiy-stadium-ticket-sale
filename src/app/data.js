@@ -14,7 +14,7 @@ export const T = {
     lower: 'Pastki yarus', upper: 'Yuqori yarus', sold: 'Sotilgan', free: "Bo'sh", yours: 'Tanlangan', hint: 'Sektorni tanlash uchun bosing',
     demo: "Demo rejim: to'lov haqiqiy emas", roof: 'Tom', heat: 'Narxlar', heroSub: "Toshkent · 34 000 o'rin", explore: 'Stadionni aylanish',
     remove: "O'chirish", close: 'Yopish', seatsSelected: (n) => `${n} ta joy`, download: 'Chiptani saqlash', matchday: "O'yin kuni", gate: 'Kirish',
-    loading: 'Stadion yuklanmoqda', method: "To'lov usuli", drag: "Atrofga qarash uchun torting",
+    loading: 'Stadion yuklanmoqda', method: "To'lov usuli", watch: "O'yinni tomosha qilish", replay: 'TAKROR', exitTv: 'Chiqish', day: 'Kunduz', night: 'Tun', sunset: 'Kechqurun', drag: "Atrofga qarash uchun torting",
   },
   ru: {
     tickets: 'Билеты', choose: 'Выбрать место', allSections: 'Все секторы', section: 'Сектор', row: 'Ряд', seat: 'Место',
@@ -24,7 +24,7 @@ export const T = {
     lower: 'Нижний ярус', upper: 'Верхний ярус', sold: 'Продано', free: 'Свободно', yours: 'Выбрано', hint: 'Нажмите, чтобы выбрать сектор',
     demo: 'Демо-режим: оплата не настоящая', roof: 'Крыша', heat: 'Цены', heroSub: 'Ташкент · 34 000 мест', explore: 'Осмотреть стадион',
     remove: 'Удалить', close: 'Закрыть', seatsSelected: (n) => `${n} мест`, download: 'Сохранить билет', matchday: 'День матча', gate: 'Вход',
-    loading: 'Загружаем стадион', method: 'Способ оплаты', drag: 'Потяните, чтобы осмотреться',
+    loading: 'Загружаем стадион', method: 'Способ оплаты', watch: 'Смотреть матч', replay: 'ПОВТОР', exitTv: 'Выйти', day: 'День', night: 'Ночь', sunset: 'Закат', drag: 'Потяните, чтобы осмотреться',
   },
   en: {
     tickets: 'Tickets', choose: 'Choose a seat', allSections: 'All sections', section: 'Section', row: 'Row', seat: 'Seat',
@@ -34,7 +34,7 @@ export const T = {
     lower: 'Lower tier', upper: 'Upper tier', sold: 'Sold', free: 'Free', yours: 'Selected', hint: 'Click a section to choose',
     demo: 'Demo mode: no real payment', roof: 'Roof', heat: 'Prices', heroSub: 'Tashkent · 34,000 seats', explore: 'Explore the stadium',
     remove: 'Remove', close: 'Close', seatsSelected: (n) => `${n} seats`, download: 'Save ticket', matchday: 'Matchday', gate: 'Gate',
-    loading: 'Loading the stadium', method: 'Payment method', drag: 'Drag to look around',
+    loading: 'Loading the stadium', method: 'Payment method', watch: 'Watch the match', replay: 'REPLAY', exitTv: 'Exit', day: 'Day', night: 'Night', sunset: 'Sunset', drag: 'Drag to look around',
   },
 };
 
@@ -72,3 +72,6 @@ export const KITS = {
   'bun-pak': { home: { shirt: '#f6c915', shorts: '#1e40af', socks: '#f6c915', gk: '#111827' }, away: { shirt: '#0f8a3c', shorts: '#ffffff', socks: '#0f8a3c', gk: '#f97316' } },
   'uzb-aus': { home: UZB, away: { shirt: '#f3c623', shorts: '#0b6b3a', socks: '#f3c623', gk: '#7c3aed' } },
 };
+
+// three-letter codes for the TV score bug
+export const SHORT = { Uzbekistan: 'UZB', Japan: 'JPN', Australia: 'AUS', Bunyodkor: 'BUN', Pakhtakor: 'PAK' };

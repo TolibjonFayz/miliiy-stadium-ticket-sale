@@ -301,6 +301,15 @@ export function createMatch({ kits, onGoal = () => {}, onAttack = () => {} } = {
       figs.writePose(p.k, p.x, p.z, p.yaw, pose);
     }
     figs.commit();
+    // record the last seconds of play for TV replays (instance matrices + ball)
+    if (st.phase === 'play' || st.phase === 'goal') {
+      clockT += dt;
+      const parts = Object.values(figs.meshes);
+      const f = rec.length >= REC_MAX ? rec.shift() : { mats: parts.map((m) => new Float32Array(m.instanceMatrix.array.length)), ball: new Float32Array(4) };
+      f.t = clockT; parts.forEach((m, k) => f.mats[k].set(m.instanceMatrix.array));
+      f.ball[0] = st.ball.x; f.ball[1] = st.ball.y; f.ball[2] = st.ball.z; f.ball[3] = st.spin;
+      rec.push(f);
+    }
 
     // ball
     ball.position.copy(st.ball);
@@ -308,6 +317,14 @@ export function createMatch({ kits, onGoal = () => {}, onAttack = () => {} } = {
     ballShadow.material.opacity = 0.35 / (1 + st.ball.y * 0.8);
   }
 
+  const rec = [], REC_MAX = 600; let clockT = 0; // ~10 s at 60 fps
+  /** frames of the last `sec` seconds that were recorded (for the replay) */
+  function getReplay(sec = 6) { if (!rec.length) return []; const end = rec[rec.length - 1].t; return rec.filter((f) => f.t >= end - sec).map((f) => ({ ...f, t: f.t - (end - sec) })); }
+  function applyFrame(f) {
+    Object.values(figs.meshes).forEach((m, k) => { m.instanceMatrix.array.set(f.mats[k]); m.instanceMatrix.needsUpdate = true; });
+    ball.position.set(f.ball[0], f.ball[1], f.ball[2]); ball.rotation.x = f.ball[3];
+    ballShadow.position.set(f.ball[0], 0.025, f.ball[2]);
+  }
   startSeq(0, { teleport: true });
-  return { group, update, setKits, people, get score() { return st.score; }, get phase() { return st.phase; }, get state() { return st; } };
+  return { group, update, setKits, people, getReplay, applyFrame, get ball() { return st.ball; }, get score() { return st.score; }, get phase() { return st.phase; }, get state() { return st; } };
 }
