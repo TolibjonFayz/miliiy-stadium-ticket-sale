@@ -88,8 +88,8 @@ export async function startApp() {
   const { HDRLoader } = await import('three/examples/jsm/loaders/HDRLoader.js');
   const hdrLoader = new HDRLoader();
   const [envHdr, skyHdr] = await Promise.all([
-    hdrLoader.loadAsync('hdri/modern_buildings_night_1k.hdr'),
-    hdrLoader.loadAsync('hdri/kloppenheim_02_puresky_2k.hdr'),
+    hdrLoader.loadAsync('hdri/env_night_512.hdr'),
+    new THREE.TextureLoader().loadAsync('hdri/sky_night.webp'), // gamma-coded 8-bit sky (decoded in the sky shader)
   ]);
   {
     envHdr.mapping = THREE.EquirectangularReflectionMapping;

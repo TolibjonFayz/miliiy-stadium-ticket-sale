@@ -73,10 +73,10 @@ export async function buildStadium(renderer, layout, { quality = 'pro', Q = {}, 
     return t;
   };
   // Photo-scanned PBR materials (Poly Haven, CC0)
-  const CONC = 'tex/brushed_concrete_03', PAV = 'tex/concrete_pavers_02', FAB = 'tex/fabric_pattern_05';
+  const CONC = 'tex/concrete', PAV = 'tex/pavers', FAB = 'tex/fabric'; // WebP (diffuse 2K, detail maps 1K)
   const pbr = Q.pbr ?? true;
-  const concMaps = { map: loadTex(`${CONC}_diff_2k.jpg`, { srgb: true, repeat: [1.6, 1.6] }), ...(pbr ? { normalMap: loadTex(`${CONC}_nor_gl_2k.jpg`, { repeat: [1.6, 1.6] }), roughnessMap: loadTex(`${CONC}_rough_2k.jpg`, { repeat: [1.6, 1.6] }) } : {}) };
-  const fabN = pbr ? loadTex(`${FAB}_nor_gl_1k.jpg`, { repeat: [6, 10] }) : null, fabR = pbr ? loadTex(`${FAB}_rough_1k.jpg`, { repeat: [6, 10] }) : null;
+  const concMaps = { map: loadTex(`${CONC}_diff.webp`, { srgb: true, repeat: [1.6, 1.6] }), ...(pbr ? { normalMap: loadTex(`${CONC}_nor.webp`, { repeat: [1.6, 1.6] }), roughnessMap: loadTex(`${CONC}_rough.webp`, { repeat: [1.6, 1.6] }) } : {}) };
+  const fabN = pbr ? loadTex(`${FAB}_nor.webp`, { repeat: [6, 10] }) : null, fabR = pbr ? loadTex(`${FAB}_rough.webp`, { repeat: [6, 10] }) : null;
 
   // Blender light bake (COLOR_1): floodlights + plaza lamps with bounce light and shadows.
   // It replaces real-time direct diffuse light on the static architecture.
@@ -145,7 +145,7 @@ export async function buildStadium(renderer, layout, { quality = 'pro', Q = {}, 
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= mix(vec3(1.0), flameColor(vWp, uTime) * 1.6, 0.7 * uFlame);');
   };
   M.closure = new THREE.MeshStandardMaterial({ color: 0x8a8c90, ...concMaps, roughness: 1, side: THREE.DoubleSide, vertexColors: vc(geos.closure) });
-  M.plaza = new THREE.MeshStandardMaterial({ color: 0xffffff, map: loadTex(`${PAV}_diff_2k.jpg`, { srgb: true, repeat: [2.5, 2.5] }), ...(pbr ? { normalMap: loadTex(`${PAV}_nor_gl_2k.jpg`, { repeat: [2.5, 2.5] }), roughnessMap: loadTex(`${PAV}_rough_2k.jpg`, { repeat: [2.5, 2.5] }) } : {}), roughness: 1, vertexColors: vc(geos.plaza) });
+  M.plaza = new THREE.MeshStandardMaterial({ color: 0xffffff, map: loadTex(`${PAV}_diff.webp`, { srgb: true, repeat: [2.5, 2.5] }), ...(pbr ? { normalMap: loadTex(`${PAV}_nor.webp`, { repeat: [2.5, 2.5] }), roughnessMap: loadTex(`${PAV}_rough.webp`, { repeat: [2.5, 2.5] }) } : {}), roughness: 1, vertexColors: vc(geos.plaza) });
   const BAKE_M = { facade: 0.28, roofTop: 0.5, columns: 0.6 };
   for (const k of ['bowl', 'facade', 'roofTop', 'roofUnder', 'columns', 'closure', 'plaza', 'trusses', 'roofEdge']) if (M[k]) addBake(M[k], k, geos[k], BAKE_M[k] ?? 1);
 

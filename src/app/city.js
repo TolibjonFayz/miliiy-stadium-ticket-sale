@@ -26,7 +26,7 @@ export function buildSky(skyTex = null) {
         #ifdef USE_HDRI
         // real night sky (Poly Haven HDRI) with Tashkent light pollution near the horizon
         vec2 suv = vec2(atan(vDir.z, vDir.x) * 0.15915494 + 0.5, asin(clamp(vDir.y, -1.0, 1.0)) * 0.31830989 + 0.5);
-        vec3 hdr = texture2D(uSky, suv).rgb * uSkyK;
+        vec3 sk = texture2D(uSky, suv).rgb; vec3 hdr = sk * sk / 3.0 * uSkyK; // stored as sqrt(3·v)
         col = hdr + hor * (1.0 - smoothstep(-0.02, 0.22, y)) * 0.9 + mid * 0.25;
         #else
         // stars
