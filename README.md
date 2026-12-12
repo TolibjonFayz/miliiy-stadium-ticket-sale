@@ -14,6 +14,23 @@ Then open http://localhost:5180.
 
 Build for hosting: `npm run build`. Upload the `dist/` folder to any static host.
 
+## Quality tiers
+
+`src/app/quality.js` picks a tier automatically from the GPU name, the device type and its memory. You can override it with `?q=low|medium|high` or the quality button in the top bar (the choice is remembered).
+
+| | Low (phones, weak GPUs) | Medium (laptops) | High (strong GPUs) |
+|---|---|---|---|
+| Resolution | up to 1× | up to 1.5× | up to 2× |
+| Post-processing | none (fast) | AO (half-res), bloom, DOF | full-res AO, bloom, DOF |
+| Floodlight shadows | no | no | 2 real shadows (players, ball, goals) |
+| 3D grass | off | 12 layers | 16 layers |
+| Crowd | 35% | 100% + flags | 100% + flags |
+| City | small | full | larger |
+
+At runtime, resolution adapts to the display's real refresh rate. If the device is still too slow at the lowest resolution, effects switch off step by step (AO, then grass and beams, then DOF). A hidden or occluded tab is never mistaken for a slow GPU.
+
+**Flicker fix:** the camera's near plane moves out with distance, and ground, park and plaza layers are spaced far apart, so nothing z-fights even on GPUs with low depth precision. The ghosted roof also has a fixed draw order.
+
 ## How it works
 
 - `src/core/geometry.js`: the stadium's plan, modelled from the real GMP Architekten design. It has a rounded-rectangle bowl, two tiers, a VIP band, 52 tensile-membrane crown arches and a pleated roof.

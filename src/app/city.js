@@ -70,10 +70,10 @@ function glowSprite() {
   return new THREE.CanvasTexture(c);
 }
 
-export function buildCity(renderer, { quality = 'pro' } = {}) {
+export function buildCity(renderer, { quality = 'pro', Q = {} } = {}) {
   const hi = quality === 'pro';
   const group = new THREE.Group(); group.name = 'city';
-  const R_OUT = hi ? 1700 : 700, R_PARK = 250;
+  const R_OUT = Q.city === 'big' ? 2200 : Q.city === 'small' ? 650 : hi ? 1700 : 700, R_PARK = 250;
   const r = rnd(42);
   const sprite = glowSprite();
 
@@ -83,7 +83,7 @@ export function buildCity(renderer, { quality = 'pro' } = {}) {
   const A = R_OUT * 1.2;
   rt.repeat.set((2 * A) / BLOCK, (2 * A) / BLOCK);
   const off = (((0.5 - A / BLOCK) % 1) + 1) % 1; rt.offset.set(off, off); // road centrelines at x,z = k*BLOCK
-  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; ground.receiveShadow = false;
+  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.8; // well below the park and plaza: no z-fighting ground.receiveShadow = false;
   group.add(ground);
 
   // Park around the stadium (lawns + paths)
@@ -96,7 +96,7 @@ export function buildCity(renderer, { quality = 'pro' } = {}) {
     g.beginPath(); g.arc(512, 512, 430, 0, 7); g.stroke();
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
     const park = new THREE.Mesh(new THREE.CircleGeometry(R_PARK, 96), new THREE.MeshStandardMaterial({ map: t, roughness: 1 }));
-    park.rotation.x = -Math.PI / 2; park.position.y = -0.01;
+    park.rotation.x = -Math.PI / 2; park.position.y = -0.4;
     group.add(park);
   }
 
@@ -171,7 +171,7 @@ export function buildCity(renderer, { quality = 'pro' } = {}) {
   group.add(new THREE.Points(lGeo, lMat));
 
   // Traffic: moving head/tail light points animated in the vertex shader
-  if (hi) {
+  if (hi && Q.traffic !== false) {
     const n = 1600; const start = [], dir = [], spd = [], colr = [];
     for (let i = 0; i < n; i++) {
       const k = Math.floor((r() - 0.5) * 2 * (nB - 1));

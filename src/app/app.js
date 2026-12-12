@@ -9,6 +9,7 @@ import { MATCHES, T, fmtUZS, matchLabel, matchWhen, priceOf, GATES, KITS } from 
 import { createMatch } from './match.js';
 import { createCrowdAudio } from './audio.js';
 import { uzFlagTexture } from './textures.js';
+import { pickTier, TIER_LABEL } from './quality.js';
 import * as API from './api.js';
 
 const LOGO = `<svg viewBox="0 0 64 40" aria-hidden="true"><path d="M2 38 L2 22 Q8 4 14 22 Q20 4 26 22 Q32 2 38 22 Q44 4 50 22 Q56 4 62 22 L62 38" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/><path d="M14 22 L14 38 M26 22 L26 38 M38 22 L38 38 M50 22 L50 38" stroke="currentColor" stroke-width="2.4"/></svg>`;
@@ -16,8 +17,12 @@ const HEAT = [[300000, '#ffc935'], [200000, '#ff7a59'], [120000, '#b18cff'], [90
 const heatColor = (p) => HEAT.find(([min]) => p >= min)[1];
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
-export async function startApp({ quality = 'pro' } = {}) {
-  const hi = quality === 'pro';
+export async function startApp() {
+  const Q = pickTier();            // low | medium | high (auto, or forced with ?q= / the quality button)
+  const quality = Q.modules;       // 'pro' geometry for medium/high, 'lite' for phones
+  const hi = Q.post;               // post-processing pipeline on medium/high
+  let degrade = 0;                 // runtime auto-degrade steps (0 = everything on)
+  console.info('[milliy] quality', Q.tier, Q.auto ? '(auto)' : '(forced)', Q.gpu || '');
   const S = {
     lang: localStorage.getItem('milliy-lang') || 'uz',
     match: MATCHES[0], free: null, cart: new Map(), mode: 'intro',
@@ -35,6 +40,7 @@ export async function startApp({ quality = 'pro' } = {}) {
     <div class="top-r">
       <button class="match-btn" data-act="matches"><span class="dot"></span><span class="m-title"></span><span class="m-when"></span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
       <div class="langs">${['uz', 'ru', 'en'].map((l) => `<button data-lang="${l}">${l.toUpperCase()}</button>`).join('')}</div>
+      <button class="q-btn" data-act="quality" title="Quality"></button>
       <button class="snd-btn" data-act="sound" title="Sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path class="w1" d="M16 9a4 4 0 010 6" fill="none" stroke="currentColor" stroke-width="1.8"/><path class="w2" d="M18.5 6.5a8 8 0 010 11" fill="none" stroke="currentColor" stroke-width="1.8"/><path class="x" d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="1.8"/></svg></button>
       <button class="cart-btn" data-act="cart"><svg viewBox="0 0 24 24"><path d="M3 5h3l2.2 10.2a2 2 0 002 1.6h7.6a2 2 0 002-1.5L21 8H7" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><i class="badge">0</i></button>
     </div>
@@ -65,7 +71,8 @@ export async function startApp({ quality = 'pro' } = {}) {
 
   // ---------------------------------------------------------------- Renderer
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !hi, powerPreference: 'high-performance', stencil: false, depth: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, hi ? 1.75 : 1.25));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.maxDpr));
+  if (Q.shadows) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; }
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = hi ? THREE.NoToneMapping : THREE.AgXToneMapping;
@@ -95,9 +102,14 @@ export async function startApp({ quality = 'pro' } = {}) {
   scene.add(new THREE.HemisphereLight(0x8aa2e6, 0x1a2418, hi ? 0.16 : 0.3));
   // Floodlights: spotlights on the inner roof ring aimed across the bowl (they don't light the city)
   const floodTargets = [];
-  for (let k = 0; k < 4; k++) {
-    const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
-    const sp = new THREE.SpotLight(0xfff1de, hi ? 6500 : 7000, 280, 1.15, 0.7, 1.6);
+  for (let k = 0; k < Q.spots; k++) {
+    const a = (k / Q.spots) * Math.PI * 2 + Math.PI / 4;
+    const sp = new THREE.SpotLight(0xfff1de, (hi ? 6500 : 7000) * (4 / Q.spots), 280, 1.15, 0.7, 1.6);
+    if (Q.shadows && k % 2 === 0) { // two crossing floodlight shadows for players, ball and goals
+      sp.castShadow = true; sp.shadow.mapSize.set(2048, 2048); sp.shadow.camera.near = 20; sp.shadow.camera.far = 170;
+      sp.shadow.bias = -0.0004; sp.shadow.normalBias = 0.03; sp.shadow.focus = 0.55; // tight frustum on the pitch → crisp shadows
+    }
+    if (Q.shadows) sp.intensity *= k % 2 === 0 ? 1.5 : 0.5; // shadow-casting floodlights dominate so the shadows read
     sp.position.set(Math.cos(a) * 62, 35, Math.sin(a) * 46);
     sp.target.position.set(-Math.cos(a) * 26, 0, -Math.sin(a) * 18);
     scene.add(sp, sp.target); floodTargets.push(sp);
@@ -110,9 +122,9 @@ export async function startApp({ quality = 'pro' } = {}) {
   // ---------------------------------------------------------------- Content
   const layout = buildLayout();
   setLoad(0.14);
-  const stadium = await buildStadium(renderer, layout, { quality, onProgress: (p) => setLoad(p) });
+  const stadium = await buildStadium(renderer, layout, { quality, Q, onProgress: (p) => setLoad(p) });
   scene.add(stadium.group);
-  const city = buildCity(renderer, { quality });
+  const city = buildCity(renderer, { quality, Q });
   scene.add(city);
   const audio = createCrowdAudio();
   const crowdU = { uTime: { value: 0 }, uWaveAng: { value: 0 }, uWaveAmp: { value: 0 }, uCheer: { value: 0 } };
@@ -129,6 +141,7 @@ export async function startApp({ quality = 'pro' } = {}) {
     },
   });
   scene.add(game.group);
+  if (Q.shadows) game.group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   const wave = { next: 14, t0: -1, ang0: 0 };
   setLoad(0.92);
 
@@ -141,7 +154,7 @@ export async function startApp({ quality = 'pro' } = {}) {
     composer.addPass(new PP.RenderPass(scene, camera));
     n8 = new N8AOPostPass(scene, camera, window.innerWidth, window.innerHeight);
     n8.configuration.aoRadius = 2.5; n8.configuration.distanceFalloff = 1.0; n8.configuration.intensity = 2.2;
-    n8.configuration.halfRes = true; n8.configuration.gammaCorrection = false; n8.configuration.aoSamples = 12; n8.configuration.denoiseSamples = 6;
+    n8.configuration.halfRes = Q.aoHalf; n8.configuration.gammaCorrection = false; n8.configuration.aoSamples = Q.aoSamples; n8.configuration.denoiseSamples = Q.tier === 'high' ? 8 : 6;
     composer.addPass(n8);
     dof = new PP.DepthOfFieldEffect(camera, { worldFocusDistance: 60, worldFocusRange: 70, bokehScale: 0, resolutionScale: 0.5 });
     dofPass = new PP.EffectPass(camera, dof); dofPass.enabled = false;
@@ -243,6 +256,7 @@ export async function startApp({ quality = 'pro' } = {}) {
     const idx = [];
     for (let i = 0; i < seats.n; i++) {
       if (S.free[i] || S.cart.has(i)) continue;
+      if (Q.crowd < 1 && ((i * 2654435761) >>> 0) / 4294967296 > Q.crowd) continue; // fewer fans on phones
       const dx = seats.pos[i * 3] - me[0], dz = seats.pos[i * 3 + 2] - me[2];
       if (dx * dx + dz * dz < 2.4 * 2.4) continue; // keep the immediate neighbours clear so the view stays open
       idx.push(i);
@@ -291,7 +305,7 @@ export async function startApp({ quality = 'pro' } = {}) {
     living(mat, 'body'); living(headMesh.material, 'head');
     mesh.add(headMesh);
     // ~5% of fans wave flags
-    const flagIdx = idx.filter((i) => rnd(i + 0.25) < 0.05);
+    const flagIdx = Q.flags ? idx.filter((i) => rnd(i + 0.25) < 0.05) : [];
     const fg = new THREE.PlaneGeometry(0.85, 0.52, 8, 2); fg.translate(0.42, 0, 0);
     const fm = new THREE.MeshStandardMaterial({ map: uzFlagTexture(), side: THREE.DoubleSide, roughness: 0.9 });
     living(fm, 'flag');
@@ -314,7 +328,7 @@ export async function startApp({ quality = 'pro' } = {}) {
     viewShiftTarget = m === 'intro' ? (window.innerWidth < 760 ? 0.2 : window.innerWidth > 900 ? 0.17 : 0) : 0;
     S.hoverSection = null; S.hoverSeat = -1; tip(null);
     if (crowd) crowd.mesh.visible = m === 'seat' && S.crowd;
-    if (dofPass) dofPass.enabled = m === 'seat';
+    if (dofPass) dofPass.enabled = m === 'seat' && Q.dof && degrade < 3;
     audio.setLevel({ intro: 0.22, map: 0.3, section: 0.6, seat: 1 }[m] ?? 0.3);
     repaint(); renderText();
   }
@@ -343,7 +357,7 @@ export async function startApp({ quality = 'pro' } = {}) {
   const look = { yaw: 0, pitch: 0, baseYaw: 0, basePitch: 0, dragging: false };
   function goSeat(i) {
     S.seat = i;
-    if (hi) { crowd?.dispose(); crowd = buildCrowd(); }
+    if (Q.crowd > 0) { crowd?.dispose(); crowd = buildCrowd(); }
     setMode('seat');
     const { seats } = layout;
     const yaw = seats.yaw[i];
@@ -381,7 +395,7 @@ export async function startApp({ quality = 'pro' } = {}) {
         if (sec === S.section) {
           const p = h.point; let best = 1e9;
           for (let i = sec.seatStart; i < sec.seatStart + sec.seatCount; i++) {
-            const dx = layout.seats.pos[i * 3] - p.x, dy = layout.seats.pos[i * 3 + 1] + 0.95 - p.y, dz = layout.seats.pos[i * 3 + 2] - p.z;
+            const dx = layout.seats.pos[i * 3] - p.x, dy = layout.seats.pos[i * 3 + 1] + 1.25 - p.y, dz = layout.seats.pos[i * 3 + 2] - p.z;
             const d = dx * dx + dy * dy + dz * dz; if (d < best) { best = d; seat = i; }
           }
           if (best > 0.6) seat = -1;
@@ -451,6 +465,7 @@ export async function startApp({ quality = 'pro' } = {}) {
     $('#hero .eyebrow').textContent = ml.comp;
     $('#hero .teams').innerHTML = `<span>${ml.home}</span><em>vs</em><span>${ml.away}</span>`;
     $('#hero .when').textContent = matchWhen(S.match, S.lang);
+    $('.q-btn').textContent = (Q.auto && window.innerWidth > 760 ? 'Auto · ' : '') + TIER_LABEL[Q.tier][S.lang];
     $('.badge').textContent = S.cart.size; $('.badge').classList.toggle('on', S.cart.size > 0);
     $('#match-menu').innerHTML = MATCHES.map((m) => { const l = matchLabel(m, S.lang); return `<button data-match="${m.id}" class="${m === S.match ? 'on' : ''}"><b>${l.home} — ${l.away}</b><span>${l.comp} · ${matchWhen(m, S.lang)}</span></button>`; }).join('');
 
@@ -471,7 +486,7 @@ export async function startApp({ quality = 'pro' } = {}) {
       info.querySelector('.l2').textContent = `${s.standName[S.lang]} · ${L[s.tier]}`;
       const inCart = S.cart.has(i);
       act.innerHTML = `<button class="btn ghost" data-act="back">← ${L.back}</button>
-        ${hi ? `<button class="btn ghost small ${S.crowd ? 'on' : ''}" data-act="crowd">👥</button>` : ''}
+        ${Q.crowd > 0 ? `<button class="btn ghost small ${S.crowd ? 'on' : ''}" data-act="crowd">👥</button>` : ''}
         ${S.mine.has(i) ? `<button class="btn gold" data-act="cart">✓ ${L.yours}</button>` : `<button class="btn ghost" data-act="add">${inCart ? '✓ ' + L.yours : L.addCart}</button>
         <button class="btn gold" data-act="buy">${L.buy} <b>${fmtUZS(priceOf(s, S.match))}</b></button>`}`;
       hint.innerHTML = `<span>${L.viewFrom} · ${L.drag}</span>`;
@@ -552,6 +567,12 @@ export async function startApp({ quality = 'pro' } = {}) {
     else if (act === 'cart') { renderCart(); openDrawer('cart'); }
     else if (act === 'close') closeDrawer();
     else if (act === 'back') goSection(S.section);
+    else if (act === 'quality') {
+      const order = ['auto', 'low', 'medium', 'high'];
+      const cur = Q.auto ? 'auto' : Q.tier, next = order[(order.indexOf(cur) + 1) % order.length];
+      if (next === 'auto') localStorage.removeItem('milliy-q'); else localStorage.setItem('milliy-q', next);
+      const u = new URL(location.href); u.searchParams.delete('q'); location.href = u.toString();
+    }
     else if (act === 'sound') { audio.setMuted(!audio.muted); localStorage.setItem('milliy-sound', audio.muted ? '0' : '1'); root.classList.toggle('sound-on', !audio.muted); }
     else if (act === 'crowd') { S.crowd = !S.crowd; if (crowd) crowd.mesh.visible = S.crowd; renderText(); }
     else if (act === 'add') { if (S.cart.has(S.seat)) S.cart.delete(S.seat); else addToCart(S.seat); renderText(); }
@@ -583,7 +604,7 @@ export async function startApp({ quality = 'pro' } = {}) {
   setTimeout(() => $('#loader').classList.add('done'), 250);
 
   const clock = new THREE.Timer();
-  let frames = 0, fpsT = 0;
+  let frames = 0, fpsT = 0, slowCount = 0, fpsCap = 30;
   window.__milliy = { S, scene, sky, game, audio, crowdU, wave, camera, controls, stadium, renderer, goSection, goSeat, goMap, layout, get fps() { return frames; } };
   renderer.setAnimationLoop(() => {
     clock.update(); const dt = Math.min(clock.getDelta(), 0.05), time = clock.getElapsed();
@@ -596,9 +617,9 @@ export async function startApp({ quality = 'pro' } = {}) {
     stadium.setRoofFade(roofVal);
     { const [tb, tg, tf] = ATM[S.mode] || ATM.intro; const k = Math.min(1, dt * 2);
       atm.b += (tb - atm.b) * k; atm.g += (tg - atm.g) * k; atm.f += (tf - atm.f) * k;
-      stadium.setAtmos(atm.b, atm.g);
+      stadium.setAtmos(atm.b * Q.beams * (degrade < 2 ? 1 : 0), atm.g);
       atm.grass = (atm.grass ?? 0) + ((S.mode === 'seat' || S.mode === 'section' ? 1 : 0) - (atm.grass ?? 0)) * k;
-      stadium.setGrass(atm.grass > 0.02 ? atm.grass : 0);
+      stadium.setGrass(atm.grass > 0.02 && Q.grass && degrade < 2 ? atm.grass : 0);
       scene.fog.density = atm.f;
       scene.fog.color.copy(fogDark).lerp(fogLit, THREE.MathUtils.clamp((atm.f - 0.0006) / 0.0018, 0, 1)); }
     stadium.update(time, dt);
@@ -625,16 +646,32 @@ export async function startApp({ quality = 'pro' } = {}) {
       if (!flight) controls.update(dt);
     }
     if (needPick && !flight && !look.dragging) { needPick = false; pick(); }
+    // depth precision: push the near plane out when the camera is far away (prevents flicker / z-fighting on any GPU)
+    { const dist = S.mode === 'seat' ? 1 : camera.position.distanceTo(controls.target);
+      const nearWanted = THREE.MathUtils.clamp(dist * 0.03, 0.25, 12);
+      if (Math.abs(nearWanted - camera.near) / camera.near > 0.08) { camera.near = nearWanted; camera.updateProjectionMatrix(); } }
     if (composer) composer.render(dt); else renderer.render(scene, camera);
     fpsT += dt; frames++;
     if (fpsT > 1.5) {
       const fps = frames / fpsT; window.__milliy.fpsNow = Math.round(fps); frames = 0; fpsT = 0;
       // adaptive resolution: keep it smooth on laptops, sharp on strong GPUs
-      const pr = renderer.getPixelRatio(), maxPr = Math.min(window.devicePixelRatio, hi ? 1.75 : 1.25);
+      const pr = renderer.getPixelRatio(), maxPr = Math.min(window.devicePixelRatio, Q.maxDpr);
       let npr = pr;
-      if (fps < 40 && pr > 0.75) npr = Math.max(0.75, pr - 0.15);
-      else if (fps > 57 && pr < maxPr) npr = Math.min(maxPr, pr + 0.1);
-      if (npr !== pr) { renderer.setPixelRatio(npr); onResize(); }
+      const throttled = fps < 6 || document.hidden; // a hidden/occluded tab is not a slow GPU
+      if (!throttled) {
+        fpsCap = Math.max(fpsCap * 0.97, fps);                    // the display's real refresh (60, 40, 120 …)
+        if (fps < Math.min(40, fpsCap * 0.8) && pr > Q.minDpr) npr = Math.max(Q.minDpr, pr - 0.15);
+        else if (fps > fpsCap * 0.92 && pr < maxPr) npr = Math.min(maxPr, pr + 0.1);
+        if (npr !== pr) { renderer.setPixelRatio(npr); onResize(); }
+        // still too slow at the lowest resolution: switch effects off step by step
+        slowCount = fps < Math.min(24, fpsCap * 0.5) && pr <= Q.minDpr + 0.01 ? slowCount + 1 : 0;
+        if (slowCount >= 3 && degrade < 3) {
+          degrade++; slowCount = 0;
+          if (degrade === 1 && n8) n8.enabled = false;          // ambient occlusion off
+          if (degrade === 3 && dofPass) dofPass.enabled = false; // depth of field off
+          console.info('[milliy] auto-degrade step', degrade);
+        }
+      }
     }
   });
 }

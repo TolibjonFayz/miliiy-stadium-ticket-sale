@@ -41,14 +41,14 @@ function glassTexture(floorH = 4.2, mullion = 1.6, warm = true) {
   return t;
 }
 
-export async function buildStadium(renderer, layout, { quality = 'pro', onProgress = () => {} } = {}) {
+export async function buildStadium(renderer, layout, { quality = 'pro', Q = {}, onProgress = () => {} } = {}) {
   const hi = quality === 'pro';
   const group = new THREE.Group(); group.name = 'stadium';
   const uniforms = { uTime: { value: 0 }, uFlame: { value: 1 }, uRoofFade: { value: 1 } };
 
   // ---------- Architecture geometry: Blender-baked GLB (pro) or procedural ----------
   let geos = null, baked = false;
-  if (hi) {
+  if (Q.glb ?? hi) {
     try {
       const draco = new DRACOLoader().setDecoderPath('draco/');
       const gltf = await new GLTFLoader().setDRACOLoader(draco).loadAsync('models/stadium_shell.glb', (e) => e.total && onProgress(0.15 + 0.35 * (e.loaded / e.total)));
@@ -74,8 +74,9 @@ export async function buildStadium(renderer, layout, { quality = 'pro', onProgre
   };
   // Photo-scanned PBR materials (Poly Haven, CC0)
   const CONC = 'tex/brushed_concrete_03', PAV = 'tex/concrete_pavers_02', FAB = 'tex/fabric_pattern_05';
-  const concMaps = { map: loadTex(`${CONC}_diff_2k.jpg`, { srgb: true, repeat: [1.6, 1.6] }), normalMap: loadTex(`${CONC}_nor_gl_2k.jpg`, { repeat: [1.6, 1.6] }), roughnessMap: loadTex(`${CONC}_rough_2k.jpg`, { repeat: [1.6, 1.6] }) };
-  const fabN = loadTex(`${FAB}_nor_gl_1k.jpg`, { repeat: [6, 10] }), fabR = loadTex(`${FAB}_rough_1k.jpg`, { repeat: [6, 10] });
+  const pbr = Q.pbr ?? true;
+  const concMaps = { map: loadTex(`${CONC}_diff_2k.jpg`, { srgb: true, repeat: [1.6, 1.6] }), ...(pbr ? { normalMap: loadTex(`${CONC}_nor_gl_2k.jpg`, { repeat: [1.6, 1.6] }), roughnessMap: loadTex(`${CONC}_rough_2k.jpg`, { repeat: [1.6, 1.6] }) } : {}) };
+  const fabN = pbr ? loadTex(`${FAB}_nor_gl_1k.jpg`, { repeat: [6, 10] }) : null, fabR = pbr ? loadTex(`${FAB}_rough_1k.jpg`, { repeat: [6, 10] }) : null;
 
   // Blender light bake (COLOR_1): floodlights + plaza lamps with bounce light and shadows.
   // It replaces real-time direct diffuse light on the static architecture.
@@ -144,7 +145,7 @@ export async function buildStadium(renderer, layout, { quality = 'pro', onProgre
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= mix(vec3(1.0), flameColor(vWp, uTime) * 1.6, 0.7 * uFlame);');
   };
   M.closure = new THREE.MeshStandardMaterial({ color: 0x8a8c90, ...concMaps, roughness: 1, side: THREE.DoubleSide, vertexColors: vc(geos.closure) });
-  M.plaza = new THREE.MeshStandardMaterial({ color: 0xffffff, map: loadTex(`${PAV}_diff_2k.jpg`, { srgb: true, repeat: [2.5, 2.5] }), normalMap: loadTex(`${PAV}_nor_gl_2k.jpg`, { repeat: [2.5, 2.5] }), roughnessMap: loadTex(`${PAV}_rough_2k.jpg`, { repeat: [2.5, 2.5] }), roughness: 1, vertexColors: vc(geos.plaza) });
+  M.plaza = new THREE.MeshStandardMaterial({ color: 0xffffff, map: loadTex(`${PAV}_diff_2k.jpg`, { srgb: true, repeat: [2.5, 2.5] }), ...(pbr ? { normalMap: loadTex(`${PAV}_nor_gl_2k.jpg`, { repeat: [2.5, 2.5] }), roughnessMap: loadTex(`${PAV}_rough_2k.jpg`, { repeat: [2.5, 2.5] }) } : {}), roughness: 1, vertexColors: vc(geos.plaza) });
   const BAKE_M = { facade: 0.28, roofTop: 0.5, columns: 0.6 };
   for (const k of ['bowl', 'facade', 'roofTop', 'roofUnder', 'columns', 'closure', 'plaza', 'trusses', 'roofEdge']) if (M[k]) addBake(M[k], k, geos[k], BAKE_M[k] ?? 1);
 
@@ -155,7 +156,7 @@ export async function buildStadium(renderer, layout, { quality = 'pro', onProgre
     meshes[k] = m; group.add(m);
   }
   // roof pieces render after opaque so fading works
-  for (const k of ['roofTop', 'roofUnder', 'roofEdge', 'trusses', 'facade']) if (meshes[k]) meshes[k].renderOrder = 2;
+  { let o = 2; for (const k of ['roofUnder', 'trusses', 'roofEdge', 'roofTop', 'facade']) if (meshes[k]) meshes[k].renderOrder = o++; } // fixed order: no sorting flicker
 
   // ---------- Pitch ----------
   {
@@ -165,7 +166,7 @@ export async function buildStadium(renderer, layout, { quality = 'pro', onProgre
     g.rotateX(-Math.PI / 2);
     const pos = g.attributes.position, uv = g.attributes.uv;
     for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) + P.HX) / (2 * P.HX), 1 - (pos.getZ(i) + P.HZ) / (2 * P.HZ));
-    const pt = TX.pitchTexture(renderer, hi ? 4096 : 2048);
+    const pt = TX.pitchTexture(renderer, Q.pitchTex || (hi ? 4096 : 2048));
     const smooth = TX.smoothNoiseTexture();
     const blades = TX.bladeTexture();
     blades.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -210,12 +211,12 @@ export async function buildStadium(renderer, layout, { quality = 'pro', onProgre
     };
     const mat = turf(new THREE.MeshStandardMaterial({ map: pt, roughness: 0.86, color: 0xffffff }), false);
     if (hi) { const bn = TX.noiseTexture(256, 1, 9); bn.repeat.set(420, 300); mat.bumpMap = bn; mat.bumpScale = 0.6; }
-    const pitch = new THREE.Mesh(g, mat); pitch.name = 'pitch'; pitch.position.y = 0.01;
+    const pitch = new THREE.Mesh(g, mat); pitch.name = 'pitch'; pitch.position.y = 0.01; pitch.receiveShadow = !!Q.shadows;
     group.add(pitch);
-    if (hi) {
-      const N = 12;
+    if (Q.grass ?? (hi ? 12 : 0)) {
+      const N = Q.grass ?? 12;
       const shells = new THREE.InstancedMesh(g, turf(new THREE.MeshStandardMaterial({ map: pt, roughness: 0.9, color: 0xffffff }), true, N), N);
-      shells.position.y = 0.01; shells.name = 'grass-shells'; shells.frustumCulled = false; shells.visible = false;
+      shells.position.y = 0.01; shells.receiveShadow = !!Q.shadows; shells.name = 'grass-shells'; shells.frustumCulled = false; shells.visible = false;
       group.add(shells);
       grassU.shellMesh = shells;
     }
@@ -243,6 +244,7 @@ export async function buildStadium(renderer, layout, { quality = 'pro', onProgre
       for (const z of [-3.66, 3.66]) { const side = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 2.44, 6, 8), netM); side.position.set(1.0, 1.22, z); netG.add(side); }
       g.add(netG);
       g.position.x = sgn * P.pitch.L / 2; if (sgn < 0) g.rotation.y = Math.PI;
+      if (Q.shadows) g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
       group.add(g);
     }
   }
@@ -344,7 +346,7 @@ export async function buildStadium(renderer, layout, { quality = 'pro', onProgre
   const overlays = new THREE.Group(); overlays.name = 'overlays';
   for (const s of layout.sections) {
     const m = new THREE.Mesh(sectionSurface(s, hi ? 18 : 10), new THREE.MeshBasicMaterial({ color: 0x3cf2b0, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false }));
-    m.userData.section = s; m.renderOrder = 3;
+    m.userData.section = s; m.renderOrder = 8;
     overlays.add(m);
   }
   group.add(overlays);

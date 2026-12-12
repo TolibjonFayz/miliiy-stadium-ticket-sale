@@ -106,7 +106,7 @@ export function sectionSurface(section, nu = 18) {
     for (let r = 0; r <= rows; r++) {
       const rr0 = Math.min(r, rows - 1);
       const d = rowFrontD(tier, r) + (r === rows ? 0 : 0.05);
-      const y = rowY(tier, rr0) + 0.95;
+      const y = rowY(tier, rr0) + 1.25;
       rr(s, d, tmp);
       pos.push(tmp.x, y, tmp.z);
       uv.push(i / nu, r / rows);

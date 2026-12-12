@@ -39,10 +39,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .ver:hover { color: #fff; }
 .cart-btn { position: relative; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(14px); }
 .cart-btn svg { width: 20px; }
+.q-btn { height: 42px; padding: 0 12px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(14px); color: var(--mut); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.q-btn:hover { color: #fff; }
 .snd-btn { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(14px); color: var(--mut); }
 .snd-btn svg { width: 20px; }
 .snd-btn .w1, .snd-btn .w2 { display: none; }
-.sound-on .snd-btn { color: #fff; border-color: rgba(47, 245, 168, .5); }
+.sound-on .q-btn { height: 42px; padding: 0 12px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(14px); color: var(--mut); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.q-btn:hover { color: #fff; }
+.snd-btn { color: #fff; border-color: rgba(47, 245, 168, .5); }
 .sound-on .snd-btn .w1, .sound-on .snd-btn .w2 { display: block; }
 .sound-on .snd-btn .x { display: none; }
 .badge { position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--gold); color: #111; font: 800 11px/18px inherit; font-style: normal; text-align: center; transform: scale(0); transition: transform .25s; }
@@ -150,14 +154,19 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @media (max-width: 760px) {
   #top { padding: 10px 12px; flex-wrap: wrap; gap: 8px; }
   .brand .sep, .brand span:last-child, .match-btn .m-when, .ver { display: none; }
-  .match-btn { font-size: 12px; padding: 8px 10px; }
+  .match-btn { font-size: 12px; padding: 8px 10px; order: 10; flex: 1 1 100%; justify-content: center; }
+  .top-r { flex-wrap: wrap; justify-content: flex-end; gap: 6px; width: 100%; }
+  .langs button { padding: 5px 7px; font-size: 11px; }
+  .q-btn { height: 36px; padding: 0 9px; font-size: 11px; }
+  .snd-btn, .cart-btn { width: 36px; height: 36px; }
+  #credit { left: 12px; right: 12px; text-align: center; font-size: 9px; }
   .menu { right: 12px; left: 12px; width: auto; }
   #hero { left: 18px; right: 18px; bottom: 9vh; }
   #info { left: 12px; right: 12px; bottom: 86px; }
   #actions { left: 12px; right: 12px; bottom: 16px; flex-wrap: wrap; justify-content: flex-end; }
   #actions .btn { padding: 11px 14px; font-size: 13px; }
   #legend { display: none; }
-  #hint { top: 132px; font-size: 11px; max-width: 92vw; flex-wrap: wrap; justify-content: center; }
-  #demo { top: 96px; left: 12px; }
+  #hint { top: 176px; font-size: 11px; max-width: 92vw; flex-wrap: wrap; justify-content: center; }
+  #demo { top: 140px; left: 12px; }
   #hero h1 { font-size: 52px; }
 }
