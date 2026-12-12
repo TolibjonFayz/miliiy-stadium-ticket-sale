@@ -2,7 +2,10 @@
 // builds attacks with scripted passing moves, scores, celebrates, and the opponent kicks off again.
 // Off-ball players keep a moving team shape; the nearest defender presses the ball.
 import * as THREE from 'three';
-import { createFigures, Pose, SKIN } from './figures.js';
+import { createFigures, Pose, SKIN, HAIR } from './figures.js';
+
+// shirt numbers by role
+const NUMBERS = { GK: 1, RB: 2, LB: 3, RCB: 4, LCB: 5, CDM: 6, DM1: 6, RW: 7, RAM: 7, RCM: 8, DM2: 8, ST: 9, LCM: 10, AM: 10, LW: 11, LAM: 11 };
 
 const GOAL_X = 52.5;
 const H_HOME = { GK: [-48, 0], RB: [-27, 22], RCB: [-33, 8], LCB: [-33, -8], LB: [-27, -22], CDM: [-18, 0], RCM: [-9, 12], LCM: [-9, -12], RW: [3, 25], ST: [5, 0], LW: [3, -25] };
@@ -106,7 +109,9 @@ export function createMatch({ kits, onGoal = () => {}, onAttack = () => {} } = {
       const kit = p.team === 'R' ? { shirt: '#facc15', shorts: '#111111', socks: '#111111' }
         : p.role === 'GK' ? { shirt: k[p.team === 'H' ? 'home' : 'away'].gk, shorts: '#111827', socks: k[p.team === 'H' ? 'home' : 'away'].gk, longSleeves: true }
           : k[p.team === 'H' ? 'home' : 'away'];
-      figs.setColors(p.k, kit, p.skin);
+      p.hair ??= rand() < 0.1 ? null : HAIR[Math.floor(rand() * HAIR.length)];
+      figs.setColors(p.k, kit, p.skin, p.hair);
+      figs.setNumber(p.k, p.team === 'R' ? 0 : NUMBERS[p.role] || 0);
     }
     figs.commitColors();
   }
@@ -298,6 +303,11 @@ export function createMatch({ kits, onGoal = () => {}, onAttack = () => {} } = {
         else if (p.team === 'A') pose = speed > 0.6 ? Pose.run(p.ph, 0.25) : Pose.dejected(t, p.k);
       } else if (p.role === 'GK' && speed < 1) pose = st.phase === 'play' && Math.abs(b.x - p.x) < 35 ? Pose.keeperReady() : Pose.idle(t, p.k);
       if (!pose) pose = speed < 0.45 ? Pose.idle(t, p.k) : Pose.run(p.ph, clamp(speed / 7.5, 0.22, 1));
+      // the head follows the ball (within what a neck can do)
+      if (pose.headYaw === undefined) {
+        let rel = Math.atan2(b.x - p.x, b.z - p.z) - p.yaw; rel = ((rel + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        pose.headYaw = THREE.MathUtils.clamp(rel, -1.1, 1.1) * 0.85;
+      }
       figs.writePose(p.k, p.x, p.z, p.yaw, pose);
     }
     figs.commit();

@@ -71,7 +71,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .fixture .teams { font-size: 20px; font-weight: 800; display: flex; gap: 12px; align-items: baseline; }
 .fixture em { color: var(--gold); font-style: normal; font-size: 14px; }
 .fixture .when { color: var(--mut); font-size: 13px; }
-.hero-cta { display: flex; gap: 10px; }
+.hero-cta { display: flex; gap: 10px; flex-wrap: wrap; }
+.install-btn { margin-top: 12px; border: 0; background: none; color: var(--mut); font-size: 13px; font-weight: 600; padding: 6px 0; text-decoration: underline; text-underline-offset: 3px; }
+.install-btn:hover { color: #fff; }
+.install-btn[hidden] { display: none; }
 
 /* buttons */
 .btn { border: 1px solid var(--line); border-radius: 999px; padding: 12px 20px; font-size: 14px; font-weight: 700; background: var(--glass); backdrop-filter: blur(14px); transition: transform .15s, background .2s; white-space: nowrap; }
@@ -128,7 +131,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #ctxlost { position: absolute; inset: 0; z-index: 60; display: none; place-content: center; justify-items: center; gap: 14px; background: radial-gradient(ellipse at 50% 60%, #0d1a2e 0%, #04060a 70%); color: var(--mut); }
 #ctxlost.on { display: grid; }
 #ctxlost .ld-logo svg { width: 80px; color: #fff; }
-#toast { position: absolute; left: 50%; top: 120px; transform: translate(-50%, -8px); z-index: 30; padding: 10px 16px; border-radius: 999px; background: #1a1f29; border: 1px solid var(--line); opacity: 0; transition: .25s; pointer-events: none; font-size: 13px; }
+#toast { position: absolute; left: 50%; top: 120px; transform: translate(-50%, -8px); z-index: 30; padding: 10px 16px; border-radius: 999px; max-width: min(92vw, 520px); text-align: center; background: #1a1f29; border: 1px solid var(--line); opacity: 0; transition: .25s; pointer-events: none; font-size: 13px; }
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
 #demo { position: absolute; left: 24px; top: 70px; z-index: 6; font-size: 11px; color: #ffd98a; padding: 5px 10px; border-radius: 999px; background: rgba(60, 40, 0, .45); border: 1px solid rgba(255, 201, 53, .25); }
 #app:not([data-mode="intro"]) #demo { opacity: .7; }

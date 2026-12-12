@@ -19,6 +19,14 @@ Build for hosting: `npm run build`. Upload the `dist/` folder to any static host
 - **TV mode** ("Watch the match"): a broadcast main camera on the west stand tracks the ball with automatic zoom. On a goal it cuts to a pitch-side camera on the scorer, then replays the last 6 s at half speed from behind the goal. A small score bug shows the score and minute.
 - **Night / day / sunset** (top-bar button): day and sunset use a physically based sky (Rayleigh/Mie scattering), sky reflections and a real sun. On medium/high tiers the roof shades the stands and players shade the pitch. Floodlights, facade lighting and the night light bake fade out by day.
 
+## App, sharing and search
+
+- **Install as an app (PWA):** a manifest with icons generated from the stadium logo, and a service worker (`public/sw.js`) for instant repeat visits and an offline shell. It is registered only on the deployed site. An "Install the app" button appears where the browser supports it; on iPhone it shows the Share → Add to Home Screen instructions.
+- **Link previews:** Open Graph and Twitter tags with a 1200×630 night shot of the stadium (`public/og.jpg`).
+- **Search:** descriptive title and description, JSON-LD (`StadiumOrArena`, `WebSite`), a `<noscript>` summary in uz/ru/en, and `robots.txt` plus `sitemap.xml` generated at build time. Absolute URLs come from `SITE_URL` or Vercel's production domain.
+- **Statistics:** Vercel Web Analytics (`@vercel/analytics`) loads only on the deployed site. Turn it on in the Vercel dashboard → Analytics.
+- **Players:** anatomical figures (shoulders, waist, tapered limbs, neck, hair, boots), shorts that move with the legs, shirt numbers on the back in a contrasting ink, hip/shoulder counter-rotation when running, and heads that track the ball.
+
 ## Deploy
 
 Vercel builds from `main` on GitHub. Every push redeploys. `vercel.json` sets long cache headers for static assets.

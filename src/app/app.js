@@ -54,6 +54,7 @@ export async function startApp() {
     <p class="sub" data-t="heroSub"></p>
     <div class="fixture"><div class="teams"></div><div class="when"></div></div>
     <div class="hero-cta"><button class="btn gold" data-act="choose"><span data-t="choose"></span> →</button><button class="btn ghost" data-act="tv">📺 <span data-t="watch"></span></button></div>
+    <button class="install-btn" data-act="install" hidden>⬇ <span data-t="install"></span></button>
   </section>
   <div id="info"><div class="code"></div><div class="lines"><div class="l1"></div><div class="l2"></div></div></div>
   <div id="actions"></div>
@@ -670,6 +671,10 @@ export async function startApp() {
     if (act === 'home') { closeDrawer(); goIntro(); }
     else if (act === 'choose') goMap();
     else if (act === 'tv') goTV();
+    else if (act === 'install') {
+      if (installPrompt) { installPrompt.prompt(); installPrompt.userChoice.finally(() => { installPrompt = null; $('.install-btn').hidden = true; }); }
+      else toast(t().iosInstall);
+    }
     else if (act === 'map') goMap();
     else if (act === 'matches') $('#match-menu').classList.toggle('open');
     else if (act === 'cart') { renderCart(); openDrawer('cart'); }
@@ -705,6 +710,12 @@ export async function startApp() {
     composer?.setSize(w, h);
   }
   window.addEventListener('resize', onResize);
+  // "Install the app": Chrome/Edge/Android give us a prompt; iPhone/iPad Safari needs Share → Add to Home Screen
+  let installPrompt = null;
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; $('.install-btn').hidden = false; });
+  window.addEventListener('appinstalled', () => { installPrompt = null; $('.install-btn').hidden = true; });
+  if (!standalone && /iPhone|iPad|iPod/.test(navigator.userAgent) && !/CriOS|FxiOS/.test(navigator.userAgent)) $('.install-btn').hidden = false;
   // If the GPU driver resets (Windows TDR, low memory on phones) the WebGL context is lost and the canvas
   // goes black. Show a message and reload; if it keeps happening, step the quality down one tier.
   canvas.addEventListener('webglcontextlost', (e) => {
@@ -742,7 +753,7 @@ export async function startApp() {
 
   const clock = new THREE.Timer();
   let frames = 0, fpsT = 0, slowCount = 0, fpsCap = 30, dprTrend = 0, lastDprChange = 0;
-  window.__milliy = { S, scene, sky, game, audio, crowdU, wave, tod, hemi, setTod, camera, controls, stadium, renderer, goSection, goSeat, goMap, layout, get fps() { return frames; } };
+  window.__milliy = { S, scene, sky, game, audio, crowdU, wave, tod, hemi, setTod, composer, camera, controls, stadium, renderer, goSection, goSeat, goMap, layout, get fps() { return frames; } };
   renderer.setAnimationLoop(() => {
     clock.update(); const dt = Math.min(clock.getDelta(), 0.05), time = clock.getElapsed();
     try {

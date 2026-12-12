@@ -71,7 +71,7 @@ export function createTimeOfDay({ scene, renderer, stadium, city, nightSky, hemi
     hemi.color.set(p.hemiSky); hemi.groundColor.set(p.hemiGround); hemi.intensity = p.hemiI;
     spots.forEach((s, k) => { s.intensity = night.spotI[k] * p.floods; if (s.castShadow) s.shadow.autoUpdate = p.floods > 0.01; });
     stadium.setNight(p.night, p.floods); city.userData.setNight(p.night);
-    if (bloom && night.bloomT != null) bloom.luminanceMaterial.threshold = name === 'day' ? 2.2 : 1.4; // sunlit white membrane must not glow
+    if (bloom && night.bloomT != null) bloom.luminanceMaterial.threshold = name === 'day' ? 4.0 : 2.0; // sunlit white shirts and membrane must not glow
     return { fog: new THREE.Color(p.fog), fogD: p.fogD };
   }
   /** build the day/sunset reflection maps ahead of time (called when the browser is idle) */
