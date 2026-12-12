@@ -64,6 +64,8 @@ export async function startApp() {
   <div id="tvbug"><b class="h"></b><span class="sc"></span><b class="a"></b><i class="min"></i><em class="rp" data-t="replay"></em></div>
   <div id="credit">Ovoz / Sound: <a href="https://opengameart.org/content/free-crowd-cheering-sounds" target="_blank" rel="noopener">Gregor Quendel</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC-BY 4.0</a> · Textures: Poly Haven (CC0)</div>
   ${API.DEMO ? '<div id="demo" data-t="demo"></div>' : ''}
+  <div id="todfade"><div class="tf-ic"></div><div class="tf-t"></div><div class="tf-bar"><i></i></div></div>
+  <div id="ctxlost"><div class="ld-logo">${LOGO}</div><p></p></div>
   <aside id="drawer"><div class="dr-inner"></div></aside>
   <div id="scrim"></div>`;
   const $ = (s) => root.querySelector(s);
@@ -177,10 +179,26 @@ export async function startApp() {
   function setTod(name) {
     // AgX keeps the floodlit night natural; ACES gives daylight its colour
     if (toneFx) toneFx.mode = name === 'night' ? PPmod.ToneMappingMode.AGX : PPmod.ToneMappingMode.ACES_FILMIC;
-    else renderer.toneMapping = name === 'night' ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
+    // (phones keep AgX: changing renderer.toneMapping would recompile every material)
     const r = tod.set(name);
     for (const o of stadium.overlays.children) { o.material.blending = name === 'night' ? THREE.AdditiveBlending : THREE.NormalBlending; o.material.needsUpdate = true; }
     if (S.free) repaint(); todFog = r.fog ? r : null; localStorage.setItem('milliy-tod', name); const b = root.querySelector('.tod-btn'); if (b) { b.textContent = TOD_ICON[name]; b.title = T[S.lang][name]; } }
+  // smooth switch: cover the screen with a soft sky-coloured card, swap the lighting underneath, reveal
+  let todBusy = false;
+  const waitFrames = (n) => new Promise((res) => { const f = () => (--n <= 0 ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+  async function switchTod(name) {
+    if (todBusy || name === tod.current) return;
+    todBusy = true;
+    const f = $('#todfade'); f.dataset.tod = name;
+    f.querySelector('.tf-ic').textContent = TOD_ICON[name]; f.querySelector('.tf-t').textContent = T[S.lang][name];
+    f.classList.add('on');
+    await new Promise((r) => setTimeout(r, 420));
+    try { setTod(name); } catch (e) { console.error('[milliy] time of day', e); }
+    await waitFrames(4);
+    f.classList.remove('on');
+    await new Promise((r) => setTimeout(r, 600));
+    todBusy = false;
+  }
 
   // ---------------------------------------------------------------- Controls & camera flights
   const controls = new OrbitControls(camera, canvas);
@@ -235,10 +253,11 @@ export async function startApp() {
 
   // ---------------------------------------------------------------- Availability
   async function loadMatch(m) {
+    if (S.match !== m) { game.resetScore(); matchMinute = 23; }
     S.match = m;
     S.free = availability(layout, m.seed);
     for (const i of await API.fetchSold(m.id)) S.free[i] = 0;
-    S.cart.clear(); S.mine = new Set(JSON.parse(localStorage.getItem('milliy-mine-' + m.id) || '[]'));
+    S.cart.clear(); S.mine = new Set(JSON.parse(localStorage.getItem('milliy-mine-v2-' + m.id) || '[]'));
     S.stats = layout.sections.map((s) => { let n = 0; for (let i = s.seatStart; i < s.seatStart + s.seatCount; i++) n += S.free[i]; return n; });
     redrawScreen();
     game.setKits(KITS[m.id]);
@@ -359,12 +378,13 @@ export async function startApp() {
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   function setMode(m) {
     S.mode = m; root.dataset.mode = m;
+    if (m !== 'tv' && typeof tv !== 'undefined') { tv.replay = null; tv.replayAt = -1; root.classList.remove('replaying'); }
     viewShiftTarget = m === 'intro' ? (window.innerWidth < 760 ? 0.2 : window.innerWidth > 900 ? 0.17 : 0) : 0;
     S.hoverSection = null; S.hoverSeat = -1; tip(null);
     if (crowd) crowd.mesh.visible = (m === 'seat' || m === 'tv') && S.crowd;
     if (m === 'tv' && crowd) crowd.hideAround(-1);
     if (dofPass) dofPass.enabled = m === 'seat' && Q.dof && degrade < 3;
-    audio.setLevel({ intro: 0.22, map: 0.3, section: 0.6, seat: 1 }[m] ?? 0.3);
+    audio.setLevel({ intro: 0.22, map: 0.3, section: 0.6, seat: 1, tv: 0.85 }[m] ?? 0.3);
     repaint(); renderText();
   }
 
@@ -548,6 +568,7 @@ export async function startApp() {
     $('#hero .eyebrow').textContent = ml.comp;
     $('#hero .teams').innerHTML = `<span>${ml.home}</span><em>vs</em><span>${ml.away}</span>`;
     $('#hero .when').textContent = matchWhen(S.match, S.lang);
+    { const b = $('.tod-btn'); if (b && typeof tod !== 'undefined') b.title = L[tod.current]; }
     $('.q-btn').textContent = (Q.auto && window.innerWidth > 760 ? 'Auto · ' : '') + TIER_LABEL[Q.tier][S.lang];
     $('.badge').textContent = S.cart.size; $('.badge').classList.toggle('on', S.cart.size > 0);
     $('#match-menu').innerHTML = MATCHES.map((m) => { const l = matchLabel(m, S.lang); return `<button data-match="${m.id}" class="${m === S.match ? 'on' : ''}"><b>${l.home} — ${l.away}</b><span>${l.comp} · ${matchWhen(m, S.lang)}</span></button>`; }).join('');
@@ -620,7 +641,7 @@ export async function startApp() {
     try {
       const res = await API.createOrder({ matchId: S.match.id, seats, buyer: { name: fd.get('name'), phone: fd.get('phone') }, method: fd.get('method') });
       for (const s of seats) { S.free[s.index] = 0; S.stats[layout.seats.sec[s.index]]--; S.mine.add(s.index); }
-      localStorage.setItem('milliy-mine-' + S.match.id, JSON.stringify([...S.mine]));
+      localStorage.setItem('milliy-mine-v2-' + S.match.id, JSON.stringify([...S.mine]));
       S.cart.clear(); crowd?.dispose(); crowd = null;
       if (S.mode === 'seat') goSection(S.section); else repaint();
       const ml = matchLabel(S.match, S.lang);
@@ -654,7 +675,7 @@ export async function startApp() {
     else if (act === 'cart') { renderCart(); openDrawer('cart'); }
     else if (act === 'close') closeDrawer();
     else if (act === 'back') goSection(S.section);
-    else if (act === 'tod') { setTod(TOD_ORDER[(TOD_ORDER.indexOf(tod.current) + 1) % TOD_ORDER.length]); }
+    else if (act === 'tod') { switchTod(TOD_ORDER[(TOD_ORDER.indexOf(tod.current) + 1) % TOD_ORDER.length]); }
     else if (act === 'quality') {
       const order = ['auto', 'low', 'medium', 'high'];
       const cur = Q.auto ? 'auto' : Q.tier, next = order[(order.indexOf(cur) + 1) % order.length];
@@ -684,21 +705,40 @@ export async function startApp() {
     composer?.setSize(w, h);
   }
   window.addEventListener('resize', onResize);
+  // If the GPU driver resets (Windows TDR, low memory on phones) the WebGL context is lost and the canvas
+  // goes black. Show a message and reload; if it keeps happening, step the quality down one tier.
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    const n = +(sessionStorage.getItem('milliy-ctxlost') || 0) + 1; sessionStorage.setItem('milliy-ctxlost', n);
+    if (n >= 2) { const down = { high: 'medium', medium: 'low' }[Q.tier]; if (down) localStorage.setItem('milliy-q', down); }
+    const el = $('#ctxlost'); el.querySelector('p').textContent = { uz: 'Grafika qayta yuklanmoqda…', ru: 'Перезапуск графики…', en: 'Restarting graphics…' }[S.lang];
+    el.classList.add('on');
+    setTimeout(() => location.reload(), 1200);
+  });
+  canvas.addEventListener('webglcontextrestored', () => location.reload());
 
   await loadMatch(MATCHES[0]);
   { const saved = localStorage.getItem('milliy-tod'); if (saved && saved !== 'night' && TOD_ORDER.includes(saved)) setTod(saved); }
   // warm up every shader now, so nothing stalls (or blinks) the first time you open a seat or sector
   {
-    const warm = [crowd?.mesh, stadium.group.getObjectByName('grass-shells'), stadium.group.getObjectByName('beams')].filter(Boolean);
+    const warm = [crowd?.mesh, stadium.group.getObjectByName('grass-shells'), stadium.group.getObjectByName('beams'), tod.sky].filter(Boolean);
     const was = warm.map((o) => o.visible); warm.forEach((o) => (o.visible = true));
     try { await renderer.compileAsync(scene, camera); } catch (e) { console.warn('[milliy] precompile', e); }
-    if (composer) { if (dofPass) dofPass.enabled = true; composer.render(0.016); if (dofPass) dofPass.enabled = false; }
+    // render the shadow maps once too (their depth materials compile on first use)
+    if (tod.sun.castShadow) tod.sun.shadow.needsUpdate = true;
+    if (composer) {
+      if (dofPass) dofPass.enabled = true; composer.render(0.016); if (dofPass) dofPass.enabled = false;
+      if (toneFx) { const m = toneFx.mode; toneFx.mode = PPmod.ToneMappingMode.ACES_FILMIC; composer.render(0.016); toneFx.mode = m; composer.render(0.016); }
+    } else renderer.render(scene, camera);
     warm.forEach((o, k) => (o.visible = was[k]));
   }
   setMode('intro');
   setOrbitLimits('intro');
   setLoad(1);
   setTimeout(() => $('#loader').classList.add('done'), 250);
+  setTimeout(() => sessionStorage.removeItem('milliy-ctxlost'), 20000); // a stable session resets the counter
+  // pre-build the day/sunset reflection maps while the browser is idle, so switching is instant
+  (window.requestIdleCallback || ((f) => setTimeout(f, 1500)))(() => { try { tod.prepare(); } catch (e) { console.warn(e); } }, { timeout: 4000 });
 
   const clock = new THREE.Timer();
   let frames = 0, fpsT = 0, slowCount = 0, fpsCap = 30, dprTrend = 0, lastDprChange = 0;
@@ -726,7 +766,7 @@ export async function startApp() {
     { const m0 = Math.floor(matchMinute); matchMinute += dt / 60; if (Math.floor(matchMinute) !== m0) redrawScreen(); }
     crowdU.uCheer.value += ((time < cheer.until ? 1 : 0) - crowdU.uCheer.value) * Math.min(1, dt * 3);
     crowdU.uTime.value = time;
-    if (time > wave.next && wave.t0 < 0) { wave.t0 = time; wave.ang0 = Math.random() * Math.PI * 2; if (S.mode === 'seat') audio.swell(0.7, 7); }
+    if (time > wave.next && wave.t0 < 0) { wave.t0 = time; wave.ang0 = Math.random() * Math.PI * 2; if (S.mode === 'seat' || S.mode === 'tv') audio.swell(0.7, 7); }
     if (wave.t0 >= 0) {
       const u = time - wave.t0; // one lap of the bowl in ~8 s
       crowdU.uWaveAng.value = wave.ang0 + u * 0.8;

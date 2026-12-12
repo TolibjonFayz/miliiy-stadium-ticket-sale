@@ -115,6 +115,19 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #app[data-mode="tv"] #tvbug { display: flex; }
 #app.replaying #tvbug .rp { display: block; }
 #app[data-mode="tv"] #demo, #app[data-mode="tv"] #hint, #app[data-mode="tv"] #info { display: none; }
+#todfade { position: absolute; inset: 0; z-index: 45; display: grid; place-content: center; justify-items: center; gap: 12px; opacity: 0; pointer-events: none; transition: opacity .4s ease; background: radial-gradient(ellipse at 50% 40%, #142447 0%, #05070c 75%); }
+#todfade[data-tod="day"] { background: radial-gradient(ellipse at 50% 30%, #bfe0ff 0%, #6aa7e6 55%, #3d6fb3 100%); color: #0b1a2e; }
+#todfade[data-tod="sunset"] { background: radial-gradient(ellipse at 50% 70%, #ffcf8a 0%, #f0806a 45%, #5b3a6e 100%); color: #2a1220; }
+#todfade.on { opacity: 1; pointer-events: auto; }
+#todfade .tf-ic { font-size: 64px; transform: scale(.8); transition: transform .5s cubic-bezier(.2, .8, .2, 1); }
+#todfade.on .tf-ic { transform: scale(1); }
+#todfade .tf-t { font-weight: 800; letter-spacing: .3em; text-transform: uppercase; font-size: 14px; }
+#todfade .tf-bar { width: 160px; height: 3px; border-radius: 3px; background: rgba(255,255,255,.25); overflow: hidden; }
+#todfade .tf-bar i { display: block; width: 40%; height: 100%; background: currentColor; opacity: .8; animation: tfbar 1s ease-in-out infinite; }
+@keyframes tfbar { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+#ctxlost { position: absolute; inset: 0; z-index: 60; display: none; place-content: center; justify-items: center; gap: 14px; background: radial-gradient(ellipse at 50% 60%, #0d1a2e 0%, #04060a 70%); color: var(--mut); }
+#ctxlost.on { display: grid; }
+#ctxlost .ld-logo svg { width: 80px; color: #fff; }
 #toast { position: absolute; left: 50%; top: 120px; transform: translate(-50%, -8px); z-index: 30; padding: 10px 16px; border-radius: 999px; background: #1a1f29; border: 1px solid var(--line); opacity: 0; transition: .25s; pointer-events: none; font-size: 13px; }
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
 #demo { position: absolute; left: 24px; top: 70px; z-index: 6; font-size: 11px; color: #ffd98a; padding: 5px 10px; border-radius: 999px; background: rgba(60, 40, 0, .45); border: 1px solid rgba(255, 201, 53, .25); }

@@ -38,6 +38,11 @@ Vercel builds from `main` on GitHub. Every push redeploys. `vercel.json` sets lo
 
 At runtime, resolution adapts to the display's real refresh rate. If the device is still too slow at the lowest resolution, effects switch off step by step (AO, then grass and beams, then DOF). A hidden or occluded tab is never mistaken for a slow GPU.
 
+**No black screens:**
+- Switching night/day/sunset never adds or removes a light or a shadow; only intensities change. Otherwise every material would recompile, which can stall a weak GPU long enough for the driver to reset it.
+- All shaders, including the day sky, shadow depth materials and both tone-mapping variants, are compiled during loading.
+- If the WebGL context is lost anyway (driver reset, phone memory), the site shows a "restarting graphics" card and reloads. If it happens twice in a session, it steps the quality down one tier.
+
 **Flicker fix:** the camera's near plane moves out with distance, and ground, park and plaza layers are spaced far apart, so nothing z-fights even on GPUs with low depth precision. The ghosted roof also has a fixed draw order.
 
 ## How it works

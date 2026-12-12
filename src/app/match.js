@@ -326,5 +326,7 @@ export function createMatch({ kits, onGoal = () => {}, onAttack = () => {} } = {
     ballShadow.position.set(f.ball[0], 0.025, f.ball[2]);
   }
   startSeq(0, { teleport: true });
-  return { group, update, setKits, people, getReplay, applyFrame, get ball() { return st.ball; }, get score() { return st.score; }, get phase() { return st.phase; }, get state() { return st; } };
+  /** a different match starts 0–0 */
+  function resetScore() { st.score = [0, 0]; }
+  return { group, update, setKits, resetScore, people, getReplay, applyFrame, get ball() { return st.ball; }, get score() { return st.score; }, get phase() { return st.phase; }, get state() { return st; } };
 }

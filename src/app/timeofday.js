@@ -16,14 +16,18 @@ export function createTimeOfDay({ scene, renderer, stadium, city, nightSky, hemi
     spotI: spots.map((s) => s.intensity), spotShadow: spots.map((s) => s.castShadow), bloomT: bloom?.luminanceMaterial?.threshold,
   };
   const sky = new Sky(); sky.scale.setScalar(4000); sky.visible = false; sky.frustumCulled = false; scene.add(sky);
-  const sun = new THREE.DirectionalLight(0xffffff, 0); sun.visible = false;
+  // The set of lights never changes (only intensities): adding/removing a light or toggling a shadow
+  // forces every material to recompile, which can stall a weak GPU long enough to lose the context.
+  const sun = new THREE.DirectionalLight(0xffffff, 0);
   scene.add(sun, sun.target);
+  const moonI = moon.intensity;
   if (Q.tier !== 'low') {
     sun.castShadow = true;
     const S = Q.tier === 'high' ? 4096 : 2048;
     sun.shadow.mapSize.set(S, S);
     Object.assign(sun.shadow.camera, { left: -135, right: 135, top: 120, bottom: -120, near: 50, far: 700 });
     sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.06;
+    sun.shadow.autoUpdate = false; // only redrawn by day
     if (renderer.shadowMap) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; }
   }
   const envCache = {};
@@ -48,10 +52,10 @@ export function createTimeOfDay({ scene, renderer, stadium, city, nightSky, hemi
     current = name;
     const p = PRESETS[name];
     if (!p) { // back to the floodlit night
-      sky.visible = false; nightSky.visible = true; sun.visible = false; sun.intensity = 0; moon.visible = true;
+      sky.visible = false; nightSky.visible = true; sun.intensity = 0; sun.shadow.autoUpdate = false; moon.intensity = moonI;
       scene.environment = night.env; scene.environmentIntensity = night.envI;
       hemi.color.copy(night.hemiSky); hemi.groundColor.copy(night.hemiGround); hemi.intensity = night.hemiI;
-      spots.forEach((s, k) => { s.intensity = night.spotI[k]; s.castShadow = night.spotShadow[k]; s.visible = true; });
+      spots.forEach((s, k) => { s.intensity = night.spotI[k]; if (s.castShadow) s.shadow.autoUpdate = true; });
       stadium.setNight(1); city.userData.setNight(1);
       if (bloom && night.bloomT != null) bloom.luminanceMaterial.threshold = night.bloomT;
       return { fog: null };
@@ -60,15 +64,17 @@ export function createTimeOfDay({ scene, renderer, stadium, city, nightSky, hemi
     const u = sky.material.uniforms;
     u.turbidity.value = p.turbidity; u.rayleigh.value = p.rayleigh; u.mieCoefficient.value = p.mie; u.mieDirectionalG.value = p.g;
     u.sunPosition.value.copy(d);
-    sky.visible = true; nightSky.visible = false; moon.visible = false;
-    sun.visible = true; sun.color.set(p.sun); sun.intensity = p.sunI;
+    sky.visible = true; nightSky.visible = false; moon.intensity = 0;
+    sun.color.set(p.sun); sun.intensity = p.sunI; if (sun.castShadow) { sun.shadow.autoUpdate = true; sun.shadow.needsUpdate = true; }
     sun.position.copy(d).multiplyScalar(320); sun.target.position.set(0, 0, 0);
     scene.environment = skyEnv(name, p); scene.environmentIntensity = p.env;
     hemi.color.set(p.hemiSky); hemi.groundColor.set(p.hemiGround); hemi.intensity = p.hemiI;
-    spots.forEach((s, k) => { s.intensity = night.spotI[k] * p.floods; s.visible = p.floods > 0.01; s.castShadow = false; });
+    spots.forEach((s, k) => { s.intensity = night.spotI[k] * p.floods; if (s.castShadow) s.shadow.autoUpdate = p.floods > 0.01; });
     stadium.setNight(p.night, p.floods); city.userData.setNight(p.night);
     if (bloom && night.bloomT != null) bloom.luminanceMaterial.threshold = name === 'day' ? 2.2 : 1.4; // sunlit white membrane must not glow
     return { fog: new THREE.Color(p.fog), fogD: p.fogD };
   }
-  return { set, get current() { return current; }, sun, sky, PRESETS };
+  /** build the day/sunset reflection maps ahead of time (called when the browser is idle) */
+  function prepare() { skyEnv('day', PRESETS.day); skyEnv('sunset', PRESETS.sunset); }
+  return { set, prepare, get current() { return current; }, sun, sky, PRESETS };
 }

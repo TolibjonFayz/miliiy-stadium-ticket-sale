@@ -4,7 +4,7 @@
 //   POST /orders  {matchId, seats, buyer, method} -> { orderId, payUrl } payUrl = Payme/Click checkout
 //   GET  /orders/:id                  -> { status: 'paid'|'pending'|'failed', tickets: [{seat, code}] }
 const BASE = typeof window !== 'undefined' ? window.MILLIY_API : null;
-const key = (m) => `milliy-sold-${m}`;
+const key = (m) => `milliy-sold-v2-${m}`; // v2: 54-sector layout
 
 export const DEMO = !BASE;
 
