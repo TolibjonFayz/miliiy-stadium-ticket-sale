@@ -9,7 +9,7 @@ import { MATCHES, T, fmtUZS, matchLabel, matchWhen, priceOf, GATES, KITS, SHORT 
 import { createMatch } from './match.js';
 import { createCrowdAudio } from './audio.js';
 import { uzFlagTexture } from './textures.js';
-import { pickTier, TIER_LABEL } from './quality.js';
+import { pickTier, TIER_LABEL, TIERS, targetDpr } from './quality.js';
 import { createTimeOfDay } from './timeofday.js';
 import * as API from './api.js';
 
@@ -40,9 +40,9 @@ export async function startApp() {
     <a class="brand" href="#" data-act="home">${LOGO}<b>MILLIY STADIUM</b><span class="sep"></span><span data-t="tickets"></span></a>
     <div class="top-r">
       <button class="match-btn" data-act="matches"><span class="dot"></span><span class="m-title"></span><span class="m-when"></span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
-      <div class="langs">${['uz', 'ru', 'en'].map((l) => `<button data-lang="${l}">${l.toUpperCase()}</button>`).join('')}</div>
+      <select class="sel lang-sel" aria-label="Til / Язык / Language"><option value="uz">O'zbekcha</option><option value="ru">Русский</option><option value="en">English</option></select>
       <button class="tod-btn" data-act="tod" title="">🌙</button>
-      <button class="q-btn" data-act="quality" title="Quality"></button>
+      <select class="sel q-sel" aria-label="Sifat / Качество / Quality"></select>
       <button class="snd-btn" data-act="sound" title="Sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path class="w1" d="M16 9a4 4 0 010 6" fill="none" stroke="currentColor" stroke-width="1.8"/><path class="w2" d="M18.5 6.5a8 8 0 010 11" fill="none" stroke="currentColor" stroke-width="1.8"/><path class="x" d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="1.8"/></svg></button>
       <button class="cart-btn" data-act="cart"><svg viewBox="0 0 24 24"><path d="M3 5h3l2.2 10.2a2 2 0 002 1.6h7.6a2 2 0 002-1.5L21 8H7" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><i class="badge">0</i></button>
     </div>
@@ -77,7 +77,7 @@ export async function startApp() {
 
   // ---------------------------------------------------------------- Renderer
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !hi, powerPreference: 'high-performance', stencil: false, depth: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.maxDpr));
+  renderer.setPixelRatio(targetDpr(Q)); // high/ultra supersample above the screen's pixel density
   if (Q.shadows) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; }
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -112,7 +112,7 @@ export async function startApp() {
     const a = (k / Q.spots) * Math.PI * 2 + Math.PI / 4;
     const sp = new THREE.SpotLight(0xfff1de, (hi ? 6500 : 7000) * (4 / Q.spots), 280, 1.15, 0.7, 1.6);
     if (Q.shadows && k % 2 === 0) { // two crossing floodlight shadows for players, ball and goals
-      sp.castShadow = true; sp.shadow.mapSize.set(2048, 2048); sp.shadow.camera.near = 20; sp.shadow.camera.far = 170;
+      const sm = Q.tier === 'ultra' ? 4096 : 2048; sp.castShadow = true; sp.shadow.mapSize.set(sm, sm); sp.shadow.camera.near = 20; sp.shadow.camera.far = 170;
       sp.shadow.bias = -0.0004; sp.shadow.normalBias = 0.03; sp.shadow.focus = 0.55; // tight frustum on the pitch → crisp shadows
     }
     if (Q.shadows) sp.intensity *= k % 2 === 0 ? 1.5 : 0.5; // shadow-casting floodlights dominate so the shadows read
@@ -161,16 +161,31 @@ export async function startApp() {
     composer.addPass(new PP.RenderPass(scene, camera));
     n8 = new N8AOPostPass(scene, camera, window.innerWidth, window.innerHeight);
     n8.configuration.aoRadius = 2.5; n8.configuration.distanceFalloff = 1.0; n8.configuration.intensity = 2.2;
-    n8.configuration.halfRes = Q.aoHalf; n8.configuration.gammaCorrection = false; n8.configuration.aoSamples = Q.aoSamples; n8.configuration.denoiseSamples = Q.tier === 'high' ? 8 : 6;
+    n8.configuration.halfRes = Q.aoHalf; n8.configuration.gammaCorrection = false; n8.configuration.aoSamples = Q.aoSamples; n8.configuration.denoiseSamples = Q.tier === 'ultra' ? 12 : Q.tier === 'high' ? 8 : 6;
     composer.addPass(n8);
-    dof = new PP.DepthOfFieldEffect(camera, { worldFocusDistance: 60, worldFocusRange: 70, bokehScale: 0, resolutionScale: 0.5 });
+    dof = new PP.DepthOfFieldEffect(camera, { worldFocusDistance: 60, worldFocusRange: 70, bokehScale: 0, resolutionScale: Q.dofRes });
     dofPass = new PP.EffectPass(camera, dof); dofPass.enabled = false;
     composer.addPass(dofPass);
     bloom = new PP.BloomEffect({ mipmapBlur: true, luminanceThreshold: 1.0, luminanceSmoothing: 0.3, intensity: 0.95, radius: 0.7 });
     const vignette = new PP.VignetteEffect({ darkness: 0.55, offset: 0.28 });
     const tone = new PP.ToneMappingEffect({ mode: PP.ToneMappingMode.AGX }); toneFx = tone; PPmod = PP;
     composer.addPass(new PP.EffectPass(camera, bloom, vignette, tone));
-    composer.addPass(new PP.EffectPass(camera, new PP.SMAAEffect()));
+    composer.addPass(new PP.EffectPass(camera, new PP.SMAAEffect({ preset: PP.SMAAPreset[Q.smaa] ?? PP.SMAAPreset.MEDIUM })));
+    // contrast-adaptive sharpening: crisp detail without halos (clamped to the local min/max)
+    if (Q.sharpen > 0) {
+      class SharpenEffect extends PP.Effect {
+        constructor(amount) {
+          super('Sharpen', `uniform float amount;
+            void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
+              vec3 n = texture2D(inputBuffer, uv + vec2(0.0, texelSize.y)).rgb, s = texture2D(inputBuffer, uv - vec2(0.0, texelSize.y)).rgb;
+              vec3 e = texture2D(inputBuffer, uv + vec2(texelSize.x, 0.0)).rgb, w = texture2D(inputBuffer, uv - vec2(texelSize.x, 0.0)).rgb;
+              vec3 c = inputColor.rgb, mn = min(c, min(min(n, s), min(e, w))), mx = max(c, max(max(n, s), max(e, w)));
+              outputColor = vec4(clamp(c + (4.0 * c - n - s - e - w) * amount, mn, mx), inputColor.a);
+            }`, { attributes: PP.EffectAttribute.CONVOLUTION, uniforms: new Map([['amount', new THREE.Uniform(amount)]]) });
+        }
+      }
+      composer.addPass(new PP.EffectPass(camera, new SharpenEffect(Q.sharpen)));
+    }
   }
 
   // ---------------------------------------------------------------- Night / day / sunset
@@ -562,7 +577,9 @@ export async function startApp() {
   function renderText() {
     const L = t();
     root.querySelectorAll('[data-t]').forEach((el) => { const v = L[el.dataset.t]; if (typeof v === 'string') el.textContent = v; });
-    root.querySelectorAll('[data-lang]').forEach((b) => b.classList.toggle('on', b.dataset.lang === S.lang));
+    $('.lang-sel').value = S.lang;
+    $('.q-sel').innerHTML = ['auto', 'low', 'medium', 'high', 'ultra'].map((k) => `<option value="${k}">${TIER_LABEL[k][S.lang]}${k === 'auto' ? ' · ' + TIER_LABEL[Q.detected][S.lang] : ''}</option>`).join('');
+    $('.q-sel').value = Q.auto ? 'auto' : Q.tier;
     const ml = matchLabel(S.match, S.lang);
     $('.m-title').textContent = `${ml.home} — ${ml.away}`;
     $('.m-when').textContent = matchWhen(S.match, S.lang);
@@ -570,7 +587,6 @@ export async function startApp() {
     $('#hero .teams').innerHTML = `<span>${ml.home}</span><em>vs</em><span>${ml.away}</span>`;
     $('#hero .when').textContent = matchWhen(S.match, S.lang);
     { const b = $('.tod-btn'); if (b && typeof tod !== 'undefined') b.title = L[tod.current]; }
-    $('.q-btn').textContent = (Q.auto && window.innerWidth > 760 ? 'Auto · ' : '') + TIER_LABEL[Q.tier][S.lang];
     $('.badge').textContent = S.cart.size; $('.badge').classList.toggle('on', S.cart.size > 0);
     $('#match-menu').innerHTML = MATCHES.map((m) => { const l = matchLabel(m, S.lang); return `<button data-match="${m.id}" class="${m === S.match ? 'on' : ''}"><b>${l.home} — ${l.away}</b><span>${l.comp} · ${matchWhen(m, S.lang)}</span></button>`; }).join('');
 
@@ -661,9 +677,8 @@ export async function startApp() {
 
   // ---------------------------------------------------------------- UI events
   root.addEventListener('click', (e) => {
-    const a = e.target.closest('[data-act],[data-lang],[data-match],[data-rm]');
+    const a = e.target.closest('[data-act],[data-match],[data-rm]');
     if (!a) { if (!e.target.closest('#match-menu,.match-btn')) $('#match-menu').classList.remove('open'); return; }
-    if (a.dataset.lang) { S.lang = a.dataset.lang; localStorage.setItem('milliy-lang', S.lang); redrawScreen(); renderText(); if (drawerView === 'cart') renderCart(); return; }
     if (a.dataset.match) { $('#match-menu').classList.remove('open'); loadMatch(MATCHES.find((m) => m.id === a.dataset.match)).then(() => { if (S.mode === 'seat' || S.mode === 'section') goMap(); }); return; }
     if (a.dataset.rm) { S.cart.delete(+a.dataset.rm); renderCart(); repaint(); renderText(); return; }
     const act = a.dataset.act;
@@ -681,18 +696,24 @@ export async function startApp() {
     else if (act === 'close') closeDrawer();
     else if (act === 'back') goSection(S.section);
     else if (act === 'tod') { switchTod(TOD_ORDER[(TOD_ORDER.indexOf(tod.current) + 1) % TOD_ORDER.length]); }
-    else if (act === 'quality') {
-      const order = ['auto', 'low', 'medium', 'high'];
-      const cur = Q.auto ? 'auto' : Q.tier, next = order[(order.indexOf(cur) + 1) % order.length];
-      if (next === 'auto') localStorage.removeItem('milliy-q'); else localStorage.setItem('milliy-q', next);
-      const u = new URL(location.href); u.searchParams.delete('q'); location.href = u.toString();
-    }
     else if (act === 'sound') { audio.setMuted(!audio.muted); localStorage.setItem('milliy-sound', audio.muted ? '0' : '1'); root.classList.toggle('sound-on', !audio.muted); }
     else if (act === 'crowd') { S.crowd = !S.crowd; if (crowd) crowd.mesh.visible = S.crowd; renderText(); }
     else if (act === 'add') { if (S.cart.has(S.seat)) S.cart.delete(S.seat); else addToCart(S.seat); renderText(); }
     else if (act === 'buy') { if (!S.cart.has(S.seat)) addToCart(S.seat); renderText(); renderCart(); openDrawer('cart'); }
   });
   $('#scrim').addEventListener('click', closeDrawer);
+  // language and quality are dropdowns
+  root.addEventListener('change', (e) => {
+    if (e.target.matches('.lang-sel')) {
+      S.lang = e.target.value; localStorage.setItem('milliy-lang', S.lang); document.documentElement.lang = S.lang;
+      redrawScreen(); renderText(); if (drawerView === 'cart') renderCart();
+    } else if (e.target.matches('.q-sel')) {
+      const v = e.target.value; // the renderer is built for one tier, so a change reloads the page
+      if (v === 'auto') localStorage.removeItem('milliy-q'); else localStorage.setItem('milliy-q', v);
+      const u = new URL(location.href); u.searchParams.delete('q'); location.href = u.toString();
+    }
+  });
+  document.documentElement.lang = S.lang;
   root.addEventListener('submit', (e) => { e.preventDefault(); checkout(e.target); });
   // remember the sound choice; browsers only allow audio after a user gesture, so resume on the first tap
   if (localStorage.getItem('milliy-sound') === '1') {
@@ -806,7 +827,7 @@ export async function startApp() {
     if (fpsT > 1.5) {
       const fps = frames / fpsT; window.__milliy.fpsNow = Math.round(fps); frames = 0; fpsT = 0;
       // adaptive resolution: keep it smooth on laptops, sharp on strong GPUs
-      const pr = renderer.getPixelRatio(), maxPr = Math.min(window.devicePixelRatio, Q.maxDpr);
+      const pr = renderer.getPixelRatio(), maxPr = targetDpr(Q);
       let npr = pr;
       const throttled = fps < 6 || document.hidden; // a hidden/occluded tab is not a slow GPU
       if (!throttled) {

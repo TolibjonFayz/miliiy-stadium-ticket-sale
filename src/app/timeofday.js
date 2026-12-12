@@ -23,7 +23,7 @@ export function createTimeOfDay({ scene, renderer, stadium, city, nightSky, hemi
   const moonI = moon.intensity;
   if (Q.tier !== 'low') {
     sun.castShadow = true;
-    const S = Q.tier === 'high' ? 4096 : 2048;
+    const S = Q.shadowMap || 2048;
     sun.shadow.mapSize.set(S, S);
     Object.assign(sun.shadow.camera, { left: -135, right: 135, top: 120, bottom: -120, near: 50, far: 700 });
     sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.06;

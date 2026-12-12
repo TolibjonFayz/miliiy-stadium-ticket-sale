@@ -33,16 +33,17 @@ Vercel builds from `main` on GitHub. Every push redeploys. `vercel.json` sets lo
 
 ## Quality tiers
 
-`src/app/quality.js` picks a tier automatically from the GPU name, the device type and its memory. You can override it with `?q=low|medium|high` or the quality button in the top bar (the choice is remembered).
+`src/app/quality.js` picks a tier automatically from the GPU name, the device type and its memory. You can override it with `?q=low|medium|high|ultra` or the quality dropdown in the top bar (the choice is remembered). The language is also a dropdown.
 
-| | Low (phones, weak GPUs) | Medium (laptops) | High (strong GPUs) |
-|---|---|---|---|
-| Resolution | up to 1× | up to 1.5× | up to 2× |
-| Post-processing | none (fast) | AO (half-res), bloom, DOF | full-res AO, bloom, DOF |
-| Floodlight shadows | no | no | 2 real shadows (players, ball, goals) |
-| 3D grass | off | 12 layers | 16 layers |
-| Crowd | 35% | 100% + flags | 100% + flags |
-| City | small | full | larger |
+| | Low (phones, weak GPUs) | Medium (laptops) | High (strong GPUs) | Ultra (top GPUs) |
+|---|---|---|---|---|
+| Render scale | 1× screen (max 1×) | 1× (max 1.5×) | 1.25× supersampling (max 2×) | 1.75× supersampling (max 3×) |
+| Anti-aliasing / sharpening | browser MSAA | SMAA medium + light sharpen | SMAA high + sharpen | SMAA ultra + stronger sharpen |
+| Post-processing | none (fast) | AO (half-res), bloom, DOF | full-res AO, bloom, DOF | AO 24 samples, full-res DOF |
+| Shadows | no | sun (day) | sun + 2 floodlight shadows | 4096 px floodlight shadows |
+| 3D grass | off | 12 layers | 16 layers | 20 layers |
+| Crowd | 35% | 100% + flags | 100% + flags | 100% + flags |
+| City | small | full | larger | larger |
 
 At runtime, resolution adapts to the display's real refresh rate. If the device is still too slow at the lowest resolution, effects switch off step by step (AO, then grass and beams, then DOF). A hidden or occluded tab is never mistaken for a slow GPU.
 
