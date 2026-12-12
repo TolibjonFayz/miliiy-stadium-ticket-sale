@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Milliy Stadium — Chiptalar</title>
+  <meta name="description" content="Milliy Stadium (Toshkent) — 3D joy tanlash va onlayn chiptalar." />
+  <meta name="theme-color" content="#05070c" />
+  <link rel="stylesheet" href="/src/styles.css" />
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module">
+    import { startApp } from '/src/app/app.js';
+    startApp({ quality: 'pro' }).catch((e) => { console.error(e); document.body.insertAdjacentHTML('beforeend', '<pre style="position:fixed;bottom:0;left:0;color:#f88;z-index:99;padding:12px">' + e.stack + '</pre>'); });
+  </script>
+</body>
+</html>

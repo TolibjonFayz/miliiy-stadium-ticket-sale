@@ -1,0 +1,26 @@
+{
+  "name": "milliy-tickets",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "bake": "node tools/export-shell.mjs && \"C:/Program Files/Blender Foundation/Blender 5.3/blender.exe\" -b --factory-startup --python blender/bake_ao.py -- build/shell.obj build/lights.json public/models/stadium_shell.glb 128"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "n8ao": "^2.1.1",
+    "postprocessing": "^6.39.6",
+    "qrcode": "^1.5.4",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.2"
+  },
+  "type": "module"
+}
